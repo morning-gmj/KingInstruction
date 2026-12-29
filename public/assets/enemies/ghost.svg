@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+
+  <defs>
+    <radialGradient id="chibiShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#291518" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#291518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cBlade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="cDarkMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#94a3b8"/><stop offset="45%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="cGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="cCrimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171"/><stop offset="50%" stop-color="#dc2626"/><stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="cPurple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d8b4fe"/><stop offset="48%" stop-color="#9333ea"/><stop offset="100%" stop-color="#4c1d95"/>
+    </linearGradient>
+    <linearGradient id="cFlame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ea580c"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#fef9c3"/>
+    </linearGradient>
+    <linearGradient id="cBone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="65%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="cLeather" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b45309"/><stop offset="60%" stop-color="#78350f"/><stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+  </defs>
+
+
+  <ellipse cx="128" cy="226" rx="68" ry="13" fill="url(#chibiShadow)"/>
+  <g stroke="#3b2320" stroke-linejoin="round" stroke-linecap="round">
+
+  <defs>
+    <linearGradient id="cGhost" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e0f2fe"/><stop offset="55%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <path d="M128 42 C82 44 64 82 64 134 C64 176 48 202 68 214 C84 222 96 200 112 214 C126 226 140 202 156 214 C172 224 192 204 192 166 C192 114 178 44 128 42 Z" fill="url(#cGhost)" stroke-width="4"/>
+  <!-- Tattered dark violet scarf & little hands -->
+  <path d="M74 132 Q124 148 178 130 L186 146 Q126 162 72 146 Z" fill="url(#cPurple)" stroke-width="3.2"/>
+  <path d="M76 148 C56 154 50 170 64 174 C76 176 84 164 86 156 Z" fill="url(#cGhost)" stroke-width="3.2"/>
+  <path d="M168 148 C188 154 196 170 182 174 C170 176 162 164 160 156 Z" fill="url(#cGhost)" stroke-width="3.2"/>
+  
+    <ellipse cx="104" cy="102" rx="9.5" ry="11" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="138" cy="102" rx="10.5" ry="11.5" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="103" cy="103" rx="6.5" ry="8" fill="#4f46e5"/>
+    <ellipse cx="137" cy="103" rx="7.2" ry="8.5" fill="#4f46e5"/>
+    <ellipse cx="103" cy="106" rx="4.5" ry="3" fill="#c084fc" opacity="0.75"/>
+    <ellipse cx="137" cy="106" rx="5" ry="3.2" fill="#c084fc" opacity="0.75"/>
+    <circle cx="103" cy="102" r="3" fill="#231214"/>
+    <circle cx="137" cy="102" r="3.4" fill="#231214"/>
+    <circle cx="106" cy="98" r="2.8" fill="#ffffff"/>
+    <circle cx="140" cy="98" r="3.2" fill="#ffffff"/>
+    <path d="M95 90 Q104 86 112 91 M130 91 Q138 86 147 90" fill="none" stroke="#3b2320" stroke-width="3"/>
+    
+  <ellipse cx="121" cy="122" rx="7" ry="6" fill="#1e1b4b" stroke-width="2"/>
+  <!-- Cute soul flame wisps -->
+  <path d="M46 98 C34 86 42 64 52 72 C60 60 66 86 46 98 Z" fill="#38bdf8" stroke-width="2.5"/>
+  <path d="M210 92 C222 80 214 58 204 66 C196 54 190 80 210 92 Z" fill="#c084fc" stroke-width="2.5"/>
+
+  </g>
+</svg>

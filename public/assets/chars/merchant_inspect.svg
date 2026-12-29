@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="skin_merchant_inspect" cx="58%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#fff1e0"/>
+      <stop offset="68%" stop-color="#fbd2ae"/>
+      <stop offset="100%" stop-color="#e5ae85"/>
+    </radialGradient>
+    <linearGradient id="hair_merchant_inspect" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </linearGradient>
+    <linearGradient id="eye_merchant_inspect" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0369a1"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <linearGradient id="tunic_merchant_inspect" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="32%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#92400e"/>
+    </linearGradient>
+    <linearGradient id="cape_merchant_inspect" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+    <linearGradient id="boot_merchant_inspect" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="50%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(0, 14) rotate(6 128 170)" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Billowing RPG Cape -->
+    <path d="M104 134 C72 140 44 166 42 198 C56 188 74 192 94 186 L120 172 Z" fill="url(#cape_merchant_inspect)" stroke="#3f271e" stroke-width="3.6"/>
+    <!-- Legs & Cuffed Boots -->
+    
+        <path d="M104 176 L92 204 L112 212 L124 186 Z" fill="#44403c" stroke="#3f271e" stroke-width="3.4"/>
+        <path d="M136 176 L154 196 L150 218 L132 214 L132 192 Z" fill="#44403c" stroke="#3f271e" stroke-width="3.4"/>
+        <path d="M88 200 L114 206 L112 222 L84 218 Z" fill="url(#boot_merchant_inspect)" stroke="#3f271e" stroke-width="3.4"/>
+        <path d="M132 202 L156 202 L162 224 L132 224 Z" fill="url(#boot_merchant_inspect)" stroke="#3f271e" stroke-width="3.4"/>
+        
+    <!-- Back arm -->
+    <path d="M98 140 L76 164 L88 174 L108 154 Z" fill="url(#tunic_merchant_inspect)" stroke="#3f271e" stroke-width="3.4"/>
+    <circle cx="80" cy="170" r="8" fill="url(#skin_merchant_inspect)" stroke="#3f271e" stroke-width="3"/>
+    <!-- Torso Tunic with Gold Trim & Leather Belt -->
+    <path d="M96 132 L148 132 L156 184 L124 190 L92 182 Z" fill="url(#tunic_merchant_inspect)" stroke="#3f271e" stroke-width="3.6"/>
+    <path d="M102 134 L128 156 L146 134" fill="none" stroke="#fef08a" stroke-width="3.5"/>
+    <path d="M94 176 L154 178" stroke="#fef08a" stroke-width="3.5"/>
+    <!-- Belt & Pouch -->
+    <rect x="94" y="158" width="58" height="10" rx="3" fill="#78350f" stroke="#3f271e" stroke-width="2.8"/>
+    <rect x="122" y="156" width="12" height="14" rx="2" fill="#fef08a" stroke="#3f271e" stroke-width="2.4"/>
+    <rect x="98" y="164" width="16" height="16" rx="4" fill="#92400e" stroke="#3f271e" stroke-width="2.6"/>
+    <!-- Collar / Cape Clasp -->
+    <path d="M92 132 Q124 146 154 132 Q144 122 124 124 Q104 122 92 132 Z" fill="url(#cape_merchant_inspect)" stroke="#3f271e" stroke-width="3.2"/>
+    <circle cx="118" cy="136" r="5" fill="#fef08a" stroke="#3f271e" stroke-width="2.2"/>
+    <!-- Front Arm gripping weapon -->
+    <path d="M138 140 L162 154 L154 166 L132 154 Z" fill="url(#tunic_merchant_inspect)" stroke="#3f271e" stroke-width="3.4"/>
+    <circle cx="160" cy="158" r="8" fill="url(#skin_merchant_inspect)" stroke="#3f271e" stroke-width="3"/>
+    <!-- Weapon & Action Slash -->
+    
+        <g transform="translate(158, 134) rotate(-14)">
+          <line x1="0" y1="20" x2="-12" y2="48" stroke="#78350f" stroke-width="7" stroke-linecap="round"/>
+          <line x1="0" y1="20" x2="-12" y2="48" stroke="#3f271e" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="8" cy="4" r="18" fill="#bae6fd" fill-opacity="0.55" stroke="#eab308" stroke-width="5"/>
+          <circle cx="8" cy="4" r="18" fill="none" stroke="#3f271e" stroke-width="2"/>
+          <path d="M0 -4 Q8 -10 14 -2" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        
+    <!-- Back Hair -->
+    <path d="M68 86 C60 104 68 126 84 130 L154 126 C166 112 166 86 154 70 Z" fill="url(#hair_merchant_inspect)" stroke="#3f271e" stroke-width="3.6"/>
+    <!-- Cute 3/4 Chibi Head & Ear -->
+    <ellipse cx="86" cy="100" rx="9" ry="11" fill="url(#skin_merchant_inspect)" stroke="#3f271e" stroke-width="3.2"/>
+    <path d="M88 64 C92 42 154 42 162 68 C168 88 164 114 148 124 C132 132 104 128 92 114 C84 102 84 82 88 64 Z" fill="url(#skin_merchant_inspect)" stroke="#3f271e" stroke-width="3.6"/>
+    <!-- Soft Anime Cheek Blush -->
+    <ellipse cx="106" cy="109" rx="7" ry="4" fill="#f48b8b" opacity="0.38" stroke="none"/>
+    <ellipse cx="154" cy="107" rx="5.5" ry="3.5" fill="#f48b8b" opacity="0.38" stroke="none"/>
+    <!-- Expressive Anime Eyes & Mouth -->
+    
+        <ellipse cx="118" cy="96" rx="10" ry="11.5" fill="#ffffff" stroke="#3f271e" stroke-width="2"/>
+        <ellipse cx="148" cy="95" rx="8.5" ry="11" fill="#ffffff" stroke="#3f271e" stroke-width="2"/>
+        <ellipse cx="120" cy="97" rx="7.2" ry="9" fill="url(#eye_merchant_inspect)"/>
+        <ellipse cx="148" cy="96" rx="6" ry="8.5" fill="url(#eye_merchant_inspect)"/>
+        <circle cx="120" cy="96" r="3.4" fill="#1c100d"/>
+        <circle cx="148" cy="95" r="2.8" fill="#1c100d"/>
+        <circle cx="116" cy="92" r="3" fill="#ffffff"/>
+        <circle cx="145" cy="91" r="2.5" fill="#ffffff"/>
+        <circle cx="123" cy="102" r="1.4" fill="#ffffff" opacity="0.8"/>
+        <circle cx="150" cy="101" r="1.2" fill="#ffffff" opacity="0.8"/>
+        <path d="M107 88 Q118 81 128 88 M139 87 Q148 81 157 87" fill="none" stroke="#3f271e" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M109 80 Q118 76 126 80 M141 79 Q149 76 155 80" fill="none" stroke="#3f271e" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="136" cy="116" r="2.8" fill="#3f271e"/>
+        
+    <!-- Layered Front Hair + Glossy Band -->
+    
+    <path d="M72 94 C66 66 86 34 124 32 C158 32 176 52 174 82 C164 72 158 68 150 78 L142 86 L134 70 C124 80 116 84 106 88 L100 72 C90 84 82 90 72 94 Z" fill="url(#hair_merchant_inspect)" stroke="#3f271e" stroke-width="3.6" stroke-linejoin="round"/>
+    <path d="M92 52 Q126 38 156 54 Q130 50 108 54 Z" fill="#fde68a" opacity="0.55" stroke="none"/>
+    
+    <!-- Job Headgear -->
+    
+        <path d="M68 56 C70 24 106 16 140 22 C172 26 184 44 172 60 Q124 46 68 56 Z" fill="#15803d" stroke="#3f271e" stroke-width="3.5"/>
+        <path d="M88 30 L64 16 L84 40 Z" fill="#fef08a" stroke="#3f271e" stroke-width="2.4"/>
+        <circle cx="92" cy="38" r="5" fill="#fef08a" stroke="#3f271e" stroke-width="2"/>
+        
+  </g>
+</svg>

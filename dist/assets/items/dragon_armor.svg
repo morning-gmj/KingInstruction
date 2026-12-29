@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs><linearGradient id="daGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f97316"/><stop offset="55%" stop-color="#b91c1c"/><stop offset="100%" stop-color="#450a0a"/></linearGradient></defs>
+  <path d="M24 38 L44 22 H84 L104 38 L94 108 H34 Z" fill="url(#daGrad)" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M44 36 L64 58 L84 36" fill="none" stroke="#facc15" stroke-width="6"/>
+  <path d="M42 74 H86 M40 92 H88" stroke="#facc15" stroke-width="4.5"/>
+  <polygon points="64,60 72,72 64,84 56,72" fill="#fef08a" stroke="#0f172a" stroke-width="3"/>
+</svg>

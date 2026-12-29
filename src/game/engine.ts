@@ -1,0 +1,3156 @@
+import { pickDialogue } from './dialogues';
+import { DEFAULT_PARTY_JOBS, JOB_DEFINITIONS, pickRandomHeroName } from './jobs';
+import {
+  createEnemyForRoom,
+  findAdjacentSuspiciousWalls,
+  findNearestUnvisitedPath,
+  findPathKnownMazeBFS,
+  generateMaze100,
+  getDirectionLabel,
+  hasLineOfSight,
+  inBounds,
+  isWalkableTile,
+  manhattanDist,
+  posKey,
+  tileIdx,
+} from './mapGenerator';
+import {
+  BossBattleState,
+  BossBattleVisual,
+  EnemyEntity,
+  EnemySpriteId,
+  EQUIP_META,
+  EquipItemType,
+  ExploreStage,
+  FormationMode,
+  GameLog,
+  GameResult,
+  GameState,
+  GridPos,
+  Hero,
+  HeroCommand,
+  ITEM_META,
+  ItemType,
+  JobId,
+  LogType,
+  MapPattern,
+  MazeData,
+  MazeEvent,
+  PartyMemberDraft,
+  PersonalityTrait,
+  SEEN_MAPPED,
+  SEEN_VISITED,
+  TILE_HIDDEN_PASSAGE,
+  TILE_SUSPICIOUS_WALL,
+  TILE_WALL,
+} from './types';
+import { getRoyalArchiveBonus, ProgressionData } from './progression';
+
+const TIME_LIMIT_SEC = 300;
+const MAX_LOGS = 200;
+const TRAITS: PersonalityTrait[] = [
+  'AGGRESSIVE',
+  'LOOT_LOVER',
+  'DIRECTION_BLIND',
+  'CAUTIOUS',
+  'SHOW_OFF',
+  'TEAM_PLAYER',
+];
+
+const EQUIP_POOL: EquipItemType[] = [
+  'HOLY_SWORD',
+  'AEGIS_SHIELD',
+  'ARCANE_RING',
+  'DRAGON_ARMOR',
+  'HERO_CLOAK',
+  'EXCALIBUR',
+  'DEMON_AXE',
+  'STAR_STAFF',
+  'MYTHRIL_MAIL',
+  'BOOTS_OF_WIND',
+  'CROWN_OF_KING',
+  'PHOENIX_AMULET',
+];
+
+const EPIC_EQUIPS = new Set<EquipItemType>([
+  'EXCALIBUR',
+  'DEMON_AXE',
+  'STAR_STAFF',
+  'MYTHRIL_MAIL',
+  'CROWN_OF_KING',
+  'PHOENIX_AMULET',
+]);
+
+function recordSeenEnemy(state: GameState, spriteId: EnemySpriteId): void {
+  if (!state.seenEnemySprites.includes(spriteId)) {
+    state.seenEnemySprites.push(spriteId);
+  }
+}
+
+function recordFoundItem(state: GameState, spriteKey: string): void {
+  if (!state.foundItemKeys.includes(spriteKey)) {
+    state.foundItemKeys.push(spriteKey);
+  }
+}
+
+/** 試合中の勇者EXP獲得＆レベルアップ処理（どんどんレベルが上がる！） */
+function gainHeroExp(state: GameState, hero: Hero, amount: number): void {
+  if (hero.hp <= 0 || amount <= 0) return;
+  hero.exp += amount;
+  let leveled = false;
+  while (hero.exp >= hero.nextExp) {
+    hero.exp -= hero.nextExp;
+    hero.level += 1;
+    hero.nextExp = Math.round(55 + hero.level * 28);
+    const hpGain = 16 + Math.floor(state.dungeonLevel * 3);
+    const atkGain = 4 + Math.floor((state.dungeonLevel - 1) * 0.8);
+    const defGain = 2 + Math.floor((state.dungeonLevel - 1) * 0.4);
+    hero.maxHp += hpGain;
+    hero.hp = Math.min(hero.maxHp, hero.hp + hpGain + 14);
+    hero.atk += atkGain;
+    hero.def += defGain;
+    if (hero.level % 2 === 0) {
+      hero.maxMp += 1;
+      hero.mp = Math.min(hero.maxMp, hero.mp + 1);
+    }
+    hero.mental = clamp(hero.mental + 10, 0, 100);
+    hero.levelUpAt = state.elapsedSec;
+    leveled = true;
+  }
+  if (leveled) {
+    addLog(
+      state,
+      hero.id,
+      'INSPECT',
+      `⬆️ LEVEL UP!! Lv.${hero.level}に成長！（ATK:${hero.atk} / DEF:${hero.def} / HP:${hero.maxHp}）`
+    );
+  }
+}
+
+/** 致死ダメージ時の「不死鳥の護符」自動復活チェック */
+function checkPhoenixRevive(state: GameState, hero: Hero): boolean {
+  if (hero.hp <= 0 && hero.reviveCharges > 0) {
+    hero.reviveCharges -= 1;
+    hero.hp = Math.max(1, Math.round(hero.maxHp * 0.48));
+    hero.poisonTicks = 0;
+    hero.mental = clamp(hero.mental + 30, 0, 100);
+    hero.shieldUntil = state.elapsedSec + 4;
+    addLog(state, hero.id, 'INSPECT', `🔥 不死鳥の護符が発動！${hero.name}が炎の中から自動復活した！！`);
+    setAlert(state, `🔥 奇跡！${hero.name}が不死鳥の護符で復活！`, 'GOLD', 4.5);
+    return true;
+  }
+  return false;
+}
+
+let logSeq = 1;
+function makeLogId(): string {
+  logSeq += 1;
+  return `log_${Date.now()}_${logSeq}`;
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function samePos(a: GridPos, b: GridPos): boolean {
+  return a.x === b.x && a.y === b.y;
+}
+
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function getWalkableNeighbors(maze: MazeData, pos: GridPos): GridPos[] {
+  const dirs = [
+    { x: 0, y: -1 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+    { x: 1, y: 0 },
+  ];
+  const res: GridPos[] = [];
+  for (const d of dirs) {
+    const nx = pos.x + d.x;
+    const ny = pos.y + d.y;
+    if (inBounds(nx, ny, maze.width) && isWalkableTile(maze.tiles[tileIdx(nx, ny, maze.width)])) {
+      res.push({ x: nx, y: ny });
+    }
+  }
+  return res;
+}
+
+function addLog(
+  state: GameState,
+  heroId: string,
+  type: LogType,
+  text: string,
+  updateHeroSpeech = true
+): void {
+  const entry: GameLog = {
+    id: makeLogId(),
+    timestamp: state.elapsedSec,
+    heroId,
+    type,
+    text,
+  };
+  state.logs.push(entry);
+  if (state.logs.length > MAX_LOGS) {
+    state.logs.splice(0, state.logs.length - MAX_LOGS);
+  }
+  if (updateHeroSpeech && heroId !== 'SYSTEM') {
+    const hero = state.heroes.find((h) => h.id === heroId);
+    if (hero) {
+      hero.lastSpeech = text;
+      hero.lastSpeechType = type;
+      hero.lastSpeechAt = state.elapsedSec;
+    }
+  }
+}
+
+function setAlert(
+  state: GameState,
+  text: string,
+  tone: 'INFO' | 'OMEN' | 'SOS' | 'GOLD',
+  duration = 4.5
+): void {
+  state.globalAlert = { text, tone, until: state.elapsedSec + duration };
+}
+
+function getEventAt(maze: MazeData, pos: GridPos): MazeEvent | undefined {
+  return maze.events[posKey(pos.x, pos.y)];
+}
+
+/** キャラクターの性格・職業に応じた「怪しい壁を勝手に調べる確率」 */
+function getAutoInspectProbability(hero: Hero): number {
+  let prob = 0.55;
+  if (hero.trait === 'LOOT_LOVER') prob = 0.95;
+  else if (hero.trait === 'SHOW_OFF' || hero.trait === 'TEAM_PLAYER') prob = 0.7;
+  else if (hero.trait === 'DIRECTION_BLIND') prob = 0.52;
+  else if (hero.trait === 'CAUTIOUS') prob = 0.45;
+  else if (hero.trait === 'AGGRESSIVE') prob = 0.35;
+
+  if (hero.jobId === 'SCHOLAR' || hero.jobId === 'THIEF' || hero.jobId === 'SAGE') {
+    prob = Math.max(prob, 0.9);
+  }
+  return prob;
+}
+
+/** 調べるのが得意か苦手かの実効速度（苦手なキャラは時間がかかる！） */
+function getEffectiveInspectSpeed(hero: Hero): number {
+  let speed = hero.inspectSpeed;
+  if (hero.trait === 'AGGRESSIVE' || hero.trait === 'DIRECTION_BLIND') {
+    speed *= 0.78;
+  } else if (hero.trait === 'LOOT_LOVER') {
+    speed *= 1.15;
+  }
+  return speed;
+}
+
+/**
+ * 勇者の位置から「壁までの視線範囲（Line of Sight）」だけをマップに描き込む。
+ * 壁の先（裏側）にある通路・部屋・敵・宝箱は一切マップに反映しない！
+ */
+function revealAroundHero(state: GameState, hero: Hero): void {
+  const { maze } = state;
+  const size = maze.width;
+  const radius =
+    hero.jobId === 'HUNTER'
+      ? 6
+      : hero.jobId === 'THIEF' ||
+        hero.jobId === 'SCHOLAR' ||
+        hero.jobId === 'SAGE' ||
+        hero.jobId === 'NINJA'
+      ? 5
+      : 4;
+  let changed = false;
+
+  const currIdx = tileIdx(hero.position.x, hero.position.y, size);
+  if (maze.seen[currIdx] !== SEEN_VISITED) {
+    maze.seen[currIdx] = SEEN_VISITED;
+    maze.visitedCount += 1;
+    hero.stats.roomsVisited += 1;
+    gainHeroExp(state, hero, 3);
+    changed = true;
+  }
+
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy > radius * radius + 1) continue;
+      const nx = hero.position.x + dx;
+      const ny = hero.position.y + dy;
+      if (!inBounds(nx, ny, size)) continue;
+      if (!hasLineOfSight(maze.tiles, size, hero.position, { x: nx, y: ny })) continue;
+
+      const idx = tileIdx(nx, ny, size);
+      const t = maze.tiles[idx];
+
+      if (maze.seen[idx] === 0) {
+        maze.seen[idx] = SEEN_MAPPED;
+        if (t === TILE_WALL || t === TILE_SUSPICIOUS_WALL) {
+          maze.mappedWallsCount += 1;
+        }
+        changed = true;
+      }
+
+      if (t === TILE_SUSPICIOUS_WALL && maze.suspiciousSpotted[idx] === 0) {
+        const dist = Math.abs(dx) + Math.abs(dy);
+        const autoSpot =
+          hero.jobId === 'SCHOLAR' ||
+          hero.jobId === 'THIEF' ||
+          hero.trait === 'LOOT_LOVER' ||
+          hero.encourageUntil > state.elapsedSec ||
+          maze.scanUntil[idx] > state.elapsedSec;
+        if (dist <= 2 && (autoSpot || (dist === 1 && Math.random() < 0.6))) {
+          maze.suspiciousSpotted[idx] = 1;
+          changed = true;
+          const hint = maze.suspiciousWallHints[posKey(nx, ny)] ?? 'この壁、なんだか怪しいぞ…！';
+          addLog(state, hero.id, 'INSPECT', `👀 怪しい壁を発見！${hint}`);
+        }
+      }
+    }
+  }
+
+  if (changed) maze.renderVersion += 1;
+}
+
+/** 指定座標がいずれかの生存勇者の視界（壁に遮られない Line of Sight）に入っているか */
+export function isPositionInAnyHeroSight(state: GameState, pos: GridPos): boolean {
+  const { maze } = state;
+  for (const h of state.heroes) {
+    if (h.hp <= 0) continue;
+    const radius =
+      h.jobId === 'HUNTER'
+        ? 6
+        : h.jobId === 'THIEF' ||
+          h.jobId === 'SCHOLAR' ||
+          h.jobId === 'SAGE' ||
+          h.jobId === 'NINJA'
+        ? 5
+        : 4;
+    const dx = pos.x - h.position.x;
+    const dy = pos.y - h.position.y;
+    if (dx * dx + dy * dy <= radius * radius + 1) {
+      if (hasLineOfSight(maze.tiles, maze.width, h.position, pos)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function applyFormationToHeroes(heroes: Hero[], mode: FormationMode): void {
+  if (mode === 'SOLO') {
+    heroes.forEach((h) => {
+      h.squadId = null;
+      h.isSquadLeader = true;
+    });
+    return;
+  }
+  const groupSize = mode === 'DUOS' ? 2 : 3;
+  const squadNames = ['A', 'B', 'C'];
+  heroes.forEach((h, idx) => {
+    const g = Math.floor(idx / groupSize);
+    h.squadId = squadNames[g] ?? 'A';
+    h.isSquadLeader = idx % groupSize === 0;
+  });
+}
+
+function getSquadLeader(state: GameState, hero: Hero): Hero | null {
+  if (!hero.squadId) return null;
+  const members = state.heroes.filter((h) => h.hp > 0 && h.squadId === hero.squadId);
+  if (members.length <= 1) return null;
+  return members.find((m) => m.isSquadLeader) ?? members[0];
+}
+
+function createHero(
+  jobId: JobId,
+  index: number,
+  startPos: GridPos,
+  usedNames: Set<string>,
+  archiveBonus: { hpBonus: number; atkBonus: number; defBonus: number } = {
+    hpBonus: 0,
+    atkBonus: 0,
+    defBonus: 0,
+  },
+  overrideName?: string
+): Hero {
+  const def = JOB_DEFINITIONS[jobId];
+  const candidateName =
+    overrideName && overrideName.trim().length > 0
+      ? overrideName.trim()
+      : pickRandomHeroName(usedNames);
+  usedNames.add(candidateName);
+
+  const trait = TRAITS[Math.floor(Math.random() * TRAITS.length)];
+  const initialSpeech = pickDialogue(jobId, 'EXPLORE');
+
+  // 並び順（1番手＝先鋒、後ろ＝後衛）に応じた初期隊列位置＆先鋒ボーナス！
+  const spawnOffsets: GridPos[] = [
+    { x: 0, y: -2 },
+    { x: 1, y: -1 },
+    { x: -1, y: -1 },
+    { x: 0, y: 0 },
+    { x: -1, y: 1 },
+    { x: 1, y: 1 },
+  ];
+  const off = spawnOffsets[index % spawnOffsets.length];
+  const spawnPos = { x: startPos.x + off.x, y: startPos.y + off.y };
+  const baseMaxHp = def.maxHp + archiveBonus.hpBonus;
+  const isVanguardLeader = index === 0;
+
+  return {
+    id: `hero_${index}`,
+    name: candidateName,
+    jobId,
+    jobName: def.name,
+    emoji: def.emoji,
+    accentColor: def.accentColor,
+    hp: baseMaxHp,
+    maxHp: baseMaxHp,
+    mp: def.maxMp,
+    maxMp: def.maxMp,
+    atk: def.atk + archiveBonus.atkBonus,
+    def: def.def + archiveBonus.defBonus,
+    speed: Number((def.speed + (isVanguardLeader ? 0.05 : 0)).toFixed(2)),
+    inspectSpeed: def.inspectSpeed,
+    level: 1,
+    exp: 0,
+    nextExp: 55,
+    levelUpAt: -10,
+    reviveCharges: 0,
+    bossMultBonus: 0,
+    mental: isVanguardLeader ? 96 : 82 + Math.floor(Math.random() * 12),
+    position: { ...spawnPos },
+    prevPosition: { ...spawnPos },
+    moveProgress: 0,
+    moveTarget: null,
+    path: [],
+    command: 'EXPLORE',
+    squadId: null,
+    isSquadLeader: true,
+    isRallied: false,
+    restUntil: 0,
+    regroupTargetHeroId: null,
+    assistingHeroId: null,
+    targetCell: null,
+    aiState: 'EXPLORING',
+    trait,
+    items: index === 0 ? ['POTION'] : [],
+    equips: [],
+    isSos: false,
+    sosReason: null,
+    sosSince: null,
+    trappedUntil: 0,
+    poisonTicks: 0,
+    inspectProgress: 0,
+    actionCooldown: 0.3 + index * 0.2,
+    aloneSeconds: 0,
+    speechCooldown: 2 + index * 0.9,
+    omenLevel: 0,
+    encourageUntil: 0,
+    bardBuffUntil: 0,
+    shieldUntil: 0,
+    lastSpeech: initialSpeech,
+    lastSpeechType: 'INFO',
+    lastSpeechAt: 0,
+    lastCombatVisual: null,
+    checkedWalls: [],
+    stats: {
+      roomsVisited: 1,
+      enemiesDefeated: 0,
+      trapsTriggered: 0,
+      hiddenFound: 0,
+      timesRescued: 0,
+      damageDealt: 0,
+    },
+  };
+}
+
+export function createLobbyState(
+  mapPattern: MapPattern = 'BALANCED',
+  debugMode = false,
+  partyJobs: JobId[] = DEFAULT_PARTY_JOBS,
+  formationMode: FormationMode = 'DUOS',
+  dungeonLevel = 1,
+  progression?: ProgressionData,
+  partyDraft?: PartyMemberDraft[]
+): GameState {
+  const { maze, enemies, startPos, demonLordPos } = generateMaze100(mapPattern, dungeonLevel);
+  const usedNames = new Set<string>();
+  const archiveBonus = progression
+    ? getRoyalArchiveBonus(progression)
+    : { hpBonus: 0, atkBonus: 0, defBonus: 0 };
+  const sourceList: Array<{ jobId: JobId; name?: string }> =
+    partyDraft && partyDraft.length > 0
+      ? partyDraft.slice(0, 6).map((d) => ({ jobId: d.jobId, name: d.name }))
+      : partyJobs.slice(0, 6).map((jobId) => ({ jobId }));
+  const heroes = sourceList.map((entry, idx) =>
+    createHero(entry.jobId, idx, startPos, usedNames, archiveBonus, entry.name)
+  );
+  applyFormationToHeroes(heroes, formationMode);
+
+  return {
+    phase: 'LOBBY',
+    mapPattern,
+    dungeonLevel: Math.max(1, dungeonLevel),
+    debugMode,
+    elapsedSec: 0,
+    timeLimitSec: TIME_LIMIT_SEC,
+    stage: 'EARLY',
+    maze,
+    enemies,
+    startPos,
+    demonLordPos,
+    heroes,
+    selectedHeroId: heroes[0]?.id ?? 'hero_0',
+    formationMode,
+    rallyActive: false,
+    regroupSelecting: false,
+    mapOverlayOpen: false,
+    mapAssignMode: 'NEAREST',
+    logs: [],
+    globalAlert: null,
+    encounterBanner: null,
+    itemGetBanner: null,
+    skills: {
+      rallyCooldown: 0,
+      rallyMaxCooldown: 20,
+      rescueCooldown: 0,
+      rescueMaxCooldown: 15,
+      rescueCharges: 4,
+      rescueMaxCharges: 4,
+      encourageCooldown: 0,
+      encourageMaxCooldown: 20,
+    },
+    rescueCount: 0,
+    compassHint: null,
+    ancientBlessingStacks: 0,
+    bossBattle: null,
+    result: null,
+    midStageTriggered: false,
+    lateStageTriggered: false,
+    seenEnemySprites: [],
+    foundItemKeys: [],
+    rngSeed: Date.now(),
+  };
+}
+
+export function startExpedition(
+  mapPattern: MapPattern,
+  debugMode: boolean,
+  partyJobs: JobId[],
+  formationMode: FormationMode = 'DUOS',
+  dungeonLevel = 1,
+  progression?: ProgressionData,
+  partyDraft?: PartyMemberDraft[]
+): GameState {
+  const state = createLobbyState(
+    mapPattern,
+    debugMode,
+    partyJobs,
+    formationMode,
+    dungeonLevel,
+    progression,
+    partyDraft
+  );
+  state.phase = 'EXPLORING';
+
+  addLog(
+    state,
+    'SYSTEM',
+    'SYSTEM',
+    `👑 魔王城 Lv.${state.dungeonLevel} 迷宮へ突入！魔物を退け、武装とレベルを上げて魔王を討伐せよ！`,
+    false
+  );
+  state.heroes.forEach((h) => {
+    revealAroundHero(state, h);
+    addLog(state, h.id, 'INFO', pickDialogue(h.jobId, 'EXPLORE'));
+  });
+  setAlert(state, `魔王城 Lv.${state.dungeonLevel} 探索開始！強敵と罠に注意！`, 'INFO', 4.5);
+  return state;
+}
+
+export function getExplorationRate(maze: MazeData): number {
+  if (maze.totalWalkable <= 0) return 0;
+  return Math.min(100, Math.round((maze.visitedCount / Math.max(1, maze.totalWalkable)) * 100));
+}
+
+export function getStageFromElapsed(elapsedSec: number): ExploreStage {
+  if (elapsedSec < 90) return 'EARLY';
+  if (elapsedSec < 210) return 'MID';
+  return 'LATE';
+}
+
+function getAlliesNearby(state: GameState, pos: GridPos, radius: number, excludeId?: string): Hero[] {
+  return state.heroes.filter(
+    (h) => h.hp > 0 && h.id !== excludeId && manhattanDist(h.position, pos) <= radius
+  );
+}
+
+function updateOmenForHero(state: GameState, hero: Hero): void {
+  const dist = manhattanDist(hero.position, state.demonLordPos);
+  const prev = hero.omenLevel;
+  let next: 0 | 1 | 2 = 0;
+  if (hero.jobId === 'SAGE') {
+    if (dist <= 8) next = 2;
+    else if (dist <= 15) next = 1;
+  } else {
+    if (dist <= 5) next = 2;
+    else if (dist <= 11) next = 1;
+  }
+  hero.omenLevel = next;
+
+  if (next > prev) {
+    if (next === 2) {
+      addLog(state, hero.id, 'OMEN', pickDialogue(hero.jobId, 'OMEN_ADJACENT'));
+      setAlert(state, `🟣 ${hero.name}のすぐ近くに強烈な魔王の瘴気！`, 'OMEN', 4.5);
+    } else if (next === 1) {
+      addLog(state, hero.id, 'OMEN', pickDialogue(hero.jobId, 'OMEN_NEAR'));
+    }
+  }
+}
+
+function giveEquipToHero(state: GameState, hero: Hero, equipType: EquipItemType): void {
+  const meta = EQUIP_META[equipType];
+  // レベルが上がるほどアイテムによる強化値もガッツリ強くなる！
+  const itemScale = 1 + (Math.max(1, state.dungeonLevel) - 1) * 0.34;
+  const plusSuffix = state.dungeonLevel > 1 ? ` +${state.dungeonLevel - 1}` : '';
+
+  const atkAdd = Math.round(meta.atkBonus * itemScale);
+  const defAdd = Math.round(meta.defBonus * itemScale);
+  const hpAdd = Math.round(meta.hpBonus * itemScale);
+  const mpAdd = meta.mpBonus + (state.dungeonLevel >= 3 && meta.mpBonus > 0 ? 1 : 0);
+  const bossAdd = Number((meta.bossMultBonus * (1 + (state.dungeonLevel - 1) * 0.22)).toFixed(2));
+
+  hero.equips.push(equipType);
+  hero.atk += atkAdd;
+  hero.def += defAdd;
+  hero.maxHp += hpAdd;
+  hero.hp = Math.min(hero.maxHp, hero.hp + hpAdd + 24);
+  hero.maxMp += mpAdd;
+  hero.mp = Math.min(hero.maxMp, hero.mp + mpAdd);
+  hero.speed = Number((hero.speed + meta.speedBonus).toFixed(2));
+  hero.bossMultBonus = Number((hero.bossMultBonus + bossAdd).toFixed(2));
+  if (equipType === 'PHOENIX_AMULET') {
+    hero.reviveCharges += 1;
+  }
+  if (equipType === 'CROWN_OF_KING') {
+    hero.mental = 100;
+  } else {
+    hero.mental = clamp(hero.mental + 16, 0, 100);
+  }
+  recordFoundItem(state, meta.spriteKey);
+
+  const parts: string[] = [];
+  if (atkAdd > 0) parts.push(`攻撃+${atkAdd}`);
+  if (defAdd > 0) parts.push(`防御+${defAdd}`);
+  if (hpAdd > 0) parts.push(`HP+${hpAdd}`);
+  if (mpAdd > 0) parts.push(`MP+${mpAdd}`);
+  if (equipType === 'PHOENIX_AMULET') parts.push('自動復活+1');
+  else if (bossAdd >= 0.12) parts.push(`対魔王+${Math.round(bossAdd * 100)}%`);
+  const dynamicStatText = parts.join(' / ');
+
+  addLog(state, hero.id, 'INSPECT', `✨ 武装強化！【${meta.name}${plusSuffix}】装備！（${dynamicStatText}）`);
+  setAlert(state, `✨ ${hero.name}が【${meta.name}${plusSuffix}】を入手！（${dynamicStatText}）`, 'GOLD', 4.8);
+
+  state.itemGetBanner = {
+    id: makeLogId(),
+    heroId: hero.id,
+    heroName: hero.name,
+    heroJobId: hero.jobId,
+    itemName: `${meta.name}${plusSuffix}`,
+    itemSpriteKey: meta.spriteKey,
+    isEquip: true,
+    powerUpText: dynamicStatText,
+    rarity: EPIC_EQUIPS.has(equipType) || state.dungeonLevel >= 3 ? 'EPIC' : 'RARE',
+    until: state.elapsedSec + 3.8,
+  };
+}
+
+function giveItemToHero(state: GameState, hero: Hero, item: ItemType): void {
+  const meta = ITEM_META[item];
+  recordFoundItem(state, meta.spriteKey);
+
+  if (item === 'COMPASS') {
+    const dir = getDirectionLabel(hero.position, state.demonLordPos);
+    state.compassHint = {
+      directionText: `${dir}の方角`,
+      fromPos: { ...hero.position },
+      foundAt: state.elapsedSec,
+    };
+    addLog(state, hero.id, 'INSPECT', `🧭 羅針盤が反応！「ここから【${dir}】の奥に魔王の玉座があるぞ！」`);
+    setAlert(state, `🧭 羅針盤：${hero.name}から【${dir}】に魔王の気配！`, 'GOLD', 5.5);
+    if (hero.items.length < 2 && !hero.items.includes('COMPASS')) hero.items.push('COMPASS');
+    state.itemGetBanner = {
+      id: makeLogId(),
+      heroId: hero.id,
+      heroName: hero.name,
+      heroJobId: hero.jobId,
+      itemName: meta.name,
+      itemSpriteKey: meta.spriteKey,
+      isEquip: false,
+      powerUpText: `魔王の方角【${dir}】が判明！`,
+      rarity: 'RARE',
+      until: state.elapsedSec + 3.8,
+    };
+    return;
+  }
+
+  const maxSlots = hero.jobId === 'MERCHANT' ? 3 : 2;
+  if (hero.items.length < maxSlots) {
+    hero.items.push(item);
+    addLog(state, hero.id, 'INFO', `${meta.emoji} 【${meta.name}】を手に入れた！`);
+    setAlert(state, `🎁 ${hero.name}が【${meta.name}】を入手！`, 'GOLD', 3.6);
+    state.itemGetBanner = {
+      id: makeLogId(),
+      heroId: hero.id,
+      heroName: hero.name,
+      heroJobId: hero.jobId,
+      itemName: meta.name,
+      itemSpriteKey: meta.spriteKey,
+      isEquip: false,
+      powerUpText: meta.desc,
+      rarity: item === 'MEGA_ELIXIR' ? 'EPIC' : 'NORMAL',
+      until: state.elapsedSec + 3.4,
+    };
+  } else {
+    const unowned = EQUIP_POOL.filter((e) => !hero.equips.includes(e));
+    giveEquipToHero(state, hero, unowned.length > 0 ? pickRandom(unowned) : pickRandom(EQUIP_POOL));
+  }
+}
+
+function randomLootItem(preferRare = false): ItemType {
+  const r = Math.random();
+  if (preferRare) {
+    if (r < 0.28) return 'MEGA_ELIXIR';
+    if (r < 0.52) return 'COMPASS';
+    if (r < 0.74) return 'BOMB';
+    if (r < 0.88) return 'ANTIDOTE';
+    return 'SMOKE_BOMB';
+  }
+  if (r < 0.28) return 'POTION';
+  if (r < 0.46) return 'ANTIDOTE';
+  if (r < 0.66) return 'BOMB';
+  if (r < 0.8) return 'SMOKE_BOMB';
+  if (r < 0.91) return 'MEGA_ELIXIR';
+  return 'COMPASS';
+}
+
+function grantTreasureOrDrop(state: GameState, hero: Hero, highGrade: boolean): void {
+  const merchantBonus = hero.jobId === 'MERCHANT' ? 0.2 : 0;
+  const equipChance = Math.min(0.96, (highGrade ? 0.82 : 0.62) + merchantBonus);
+  if (Math.random() < equipChance) {
+    const unowned = EQUIP_POOL.filter((e) => !hero.equips.includes(e));
+    const chosen = unowned.length > 0 ? pickRandom(unowned) : pickRandom(EQUIP_POOL);
+    giveEquipToHero(state, hero, chosen);
+    if (hero.jobId === 'MERCHANT') gainHeroExp(state, hero, 18);
+  } else {
+    giveItemToHero(state, hero, randomLootItem(highGrade));
+  }
+}
+
+function triggerEncounterEvent(
+  state: GameState,
+  hero: Hero,
+  enemy: EnemyEntity,
+  isAmbush: boolean
+): void {
+  enemy.encountered = true;
+  recordSeenEnemy(state, enemy.spriteId);
+  if (hero.id === state.selectedHeroId || enemy.isStrong || enemy.tier >= 3 || isAmbush) {
+    state.encounterBanner = {
+      id: makeLogId(),
+      heroId: hero.id,
+      heroName: hero.name,
+      heroJobId: hero.jobId,
+      enemyName: enemy.name,
+      enemySpriteId: enemy.spriteId,
+      enemyTier: enemy.tier,
+      enemyHp: enemy.hp,
+      enemyAtk: enemy.atk,
+      isStrong: enemy.isStrong,
+      isAmbush,
+      until: state.elapsedSec + 2.5,
+    };
+  }
+}
+
+function dispatchNearbyRescuers(state: GameState, sosHero: Hero): void {
+  let alreadyAssisting = state.heroes.filter(
+    (h) => h.hp > 0 && h.assistingHeroId === sosHero.id
+  ).length;
+  if (alreadyAssisting >= 2) return;
+
+  const candidates = state.heroes
+    .filter((other) => {
+      if (other.id === sosHero.id || other.hp <= 0) return false;
+      if (other.isSos || other.trappedUntil > state.elapsedSec) return false;
+      if (other.aiState === 'COMBAT' || other.aiState === 'LOW_MENTAL_STALL') return false;
+      if (other.assistingHeroId) return false;
+      if (other.hp / other.maxHp < 0.45) return false;
+      const sameSquad = other.squadId !== null && other.squadId === sosHero.squadId;
+      const noticeRange =
+        sameSquad ||
+        other.trait === 'TEAM_PLAYER' ||
+        other.jobId === 'KNIGHT' ||
+        other.jobId === 'PRIEST' ||
+        other.jobId === 'HERO'
+          ? 28
+          : 18;
+      return manhattanDist(other.position, sosHero.position) <= noticeRange;
+    })
+    .sort(
+      (a, b) =>
+        manhattanDist(a.position, sosHero.position) -
+        manhattanDist(b.position, sosHero.position)
+    );
+
+  for (const helper of candidates) {
+    if (alreadyAssisting >= 2) break;
+    const path = findPathKnownMazeBFS(state.maze, helper.position, sosHero.position, 2800);
+    if (path.length === 0) continue;
+
+    helper.assistingHeroId = sosHero.id;
+    helper.aiState = 'ASSISTING';
+    helper.path = path;
+    helper.moveTarget = null;
+    helper.moveProgress = 0;
+    alreadyAssisting += 1;
+
+    addLog(state, helper.id, 'INFO', `🏃 ${sosHero.name}のSOSに気づいた！今すぐ助けに向かうぞ！！`);
+    setAlert(state, `🏃 ${helper.name}が${sosHero.name}のSOSに気づき自律援護へ急行！`, 'GOLD', 4.5);
+  }
+}
+
+function triggerSos(state: GameState, hero: Hero, reason: string): void {
+  if (hero.isSos) return;
+  hero.isSos = true;
+  hero.sosReason = reason;
+  hero.sosSince = state.elapsedSec;
+  addLog(state, hero.id, 'SOS', `🆘 ${pickDialogue(hero.jobId, 'SOS')}`);
+  setAlert(state, `🆘 ${hero.name}が救援要請！（${reason}）`, 'SOS', 5);
+  dispatchNearbyRescuers(state, hero);
+
+  state.heroes.forEach((other) => {
+    if (other.id !== hero.id && other.hp > 0 && manhattanDist(other.position, hero.position) <= 4) {
+      const resist = other.jobId === 'HERO' || other.jobId === 'KNIGHT' ? 0.5 : 1;
+      other.mental = clamp(other.mental - 6 * resist, 0, 100);
+    }
+  });
+}
+
+function resolveRescue(state: GameState, hero: Hero, byWho: string): void {
+  if (!hero.isSos) return;
+  hero.isSos = false;
+  hero.sosReason = null;
+  hero.sosSince = null;
+  state.rescueCount += 1;
+  hero.stats.timesRescued += 1;
+  hero.mental = clamp(hero.mental + 24, 0, 100);
+
+  state.heroes.forEach((h) => {
+    if (h.assistingHeroId === hero.id) {
+      h.assistingHeroId = null;
+      if (h.aiState === 'ASSISTING') {
+        h.aiState = 'EXPLORING';
+        h.path = [];
+      }
+      h.mental = clamp(h.mental + 10, 0, 100);
+    }
+  });
+
+  addLog(state, hero.id, 'INFO', `✨ ${pickDialogue(hero.jobId, 'RESCUED')}（${byWho}！）`);
+  setAlert(state, `✨ 救出成功！${hero.name}が危機を脱した！（計${state.rescueCount}回）`, 'GOLD', 4.5);
+}
+
+function openSuspiciousWall(state: GameState, hero: Hero, wallPos: GridPos): void {
+  const { maze } = state;
+  const idx = tileIdx(wallPos.x, wallPos.y, maze.width);
+  if (maze.tiles[idx] !== TILE_SUSPICIOUS_WALL) return;
+
+  maze.tiles[idx] = TILE_HIDDEN_PASSAGE;
+  maze.seen[idx] = SEEN_VISITED;
+  maze.suspiciousSpotted[idx] = 0;
+  maze.visitedCount += 1;
+  maze.totalWalkable += 1;
+
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      const nx = wallPos.x + dx;
+      const ny = wallPos.y + dy;
+      if (!inBounds(nx, ny, maze.width)) continue;
+      if (!hasLineOfSight(maze.tiles, maze.width, wallPos, { x: nx, y: ny })) continue;
+      const nIdx = tileIdx(nx, ny, maze.width);
+      if (maze.seen[nIdx] === 0) {
+        maze.seen[nIdx] = SEEN_MAPPED;
+        if (maze.tiles[nIdx] === TILE_WALL || maze.tiles[nIdx] === TILE_SUSPICIOUS_WALL) {
+          maze.mappedWallsCount += 1;
+        }
+      }
+    }
+  }
+  maze.renderVersion += 1;
+
+  hero.stats.hiddenFound += 1;
+  state.ancientBlessingStacks += 1;
+  hero.mental = clamp(hero.mental + 16, 0, 100);
+  gainHeroExp(state, hero, 45);
+
+  const dir = getDirectionLabel(hero.position, state.demonLordPos);
+  state.compassHint = {
+    directionText: `${dir}の方角`,
+    fromPos: { ...hero.position },
+    foundAt: state.elapsedSec,
+  };
+
+  addLog(
+    state,
+    hero.id,
+    'INSPECT',
+    `🚪 ゴゴゴゴ…！怪しい壁が開いて隠し通路が出現！古代の加護+1＆魔王は【${dir}】！`
+  );
+  setAlert(state, `🚪 ${hero.name}が怪しい壁を開通！隠し通路＆武具発見！`, 'GOLD', 5.5);
+  grantTreasureOrDrop(state, hero, true);
+}
+
+function rallyNearbySquadToEnemy(state: GameState, initiator: Hero, enemy: EnemyEntity): void {
+  state.heroes.forEach((ally) => {
+    if (ally.id === initiator.id || ally.hp <= 0) return;
+    if (ally.trappedUntil > state.elapsedSec || ally.aiState === 'COMBAT') return;
+    const sameSquad = ally.squadId !== null && ally.squadId === initiator.squadId;
+    const dist = manhattanDist(ally.position, enemy.position);
+    if ((sameSquad && dist <= 7) || dist <= 3) {
+      ally.aiState = 'COMBAT';
+      if (dist > 1) {
+        ally.path = findPathKnownMazeBFS(state.maze, ally.position, enemy.position, 600);
+      }
+      addLog(state, ally.id, 'COMBAT', `⚔️ ${initiator.name}と共闘だ！複数人で囲んで倒すぞ！`);
+    }
+  });
+}
+
+function engageEnemyWithHero(state: GameState, hero: Hero, enemy: EnemyEntity): void {
+  if (enemy.hp <= 0) return;
+  const firstEncounter = !enemy.encountered;
+  enemy.inCombat = true;
+  enemy.moveTarget = null;
+  enemy.moveProgress = 0;
+
+  let isAmbush = false;
+  if (enemy.isMimic && firstEncounter) {
+    const idx = tileIdx(enemy.position.x, enemy.position.y, state.maze.width);
+    if (!enemy.exposedWeakness && state.maze.scanUntil[idx] <= state.elapsedSec) {
+      isAmbush = true;
+      const ambushDmg = 18 + Math.floor(Math.random() * 9);
+      hero.hp = Math.max(1, hero.hp - ambushDmg);
+      hero.mental = clamp(hero.mental - 13, 0, 100);
+      addLog(state, hero.id, 'COMBAT', `🧰 宝箱と思ったらミミックだ！！不意打ちHP-${ambushDmg}！`);
+      hero.lastCombatVisual = { actor: 'ENEMY', amount: ambushDmg, label: '不意打ち！', at: state.elapsedSec };
+    } else {
+      enemy.exposedWeakness = true;
+      addLog(state, hero.id, 'INSPECT', '🧰 ミミックを見破った！先制攻撃だ！');
+    }
+  } else if (firstEncounter) {
+    addLog(state, hero.id, 'COMBAT', `${enemy.emoji} ${enemy.name}と遭遇！${pickDialogue(hero.jobId, 'COMBAT')}`);
+  }
+
+  hero.aiState = 'COMBAT';
+  hero.path = [];
+  hero.moveTarget = null;
+  hero.moveProgress = 0;
+
+  if (firstEncounter) {
+    rallyNearbySquadToEnemy(state, hero, enemy);
+    triggerEncounterEvent(state, hero, enemy, isAmbush);
+  }
+}
+
+/** 強い敵が視界（壁遮蔽込み）に入ったら遭遇前に逃げる自律回避判定 */
+function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
+  if (
+    hero.hp <= 0 ||
+    hero.command !== 'EXPLORE' ||
+    hero.assistingHeroId ||
+    hero.isRallied ||
+    hero.aiState === 'FLEEING' ||
+    hero.aiState === 'COMBAT'
+  ) {
+    return false;
+  }
+
+  const scaryEnemy = state.enemies.find((e) => {
+    if (e.hp <= 0 || e.isMimic) return false;
+    const d = manhattanDist(hero.position, e.position);
+    if (d < 2 || d > 5) return false;
+    const isThreat = e.tier >= 3 || (e.isStrong && e.atk >= hero.maxHp * 0.22);
+    if (!isThreat) return false;
+    return hasLineOfSight(state.maze.tiles, state.maze.width, hero.position, e.position);
+  });
+
+  if (!scaryEnemy) return false;
+  recordSeenEnemy(state, scaryEnemy.spriteId);
+
+  const alliesCloseCount = getAlliesNearby(state, hero.position, 4, hero.id).length;
+  const isSquishy =
+    hero.jobId === 'MAGE' ||
+    hero.jobId === 'PRIEST' ||
+    hero.jobId === 'SCHOLAR' ||
+    hero.jobId === 'BARD';
+  const fleeOnSightProb =
+    (isSquishy ? 0.68 : 0.38) +
+    (hero.trait === 'CAUTIOUS' ? 0.28 : 0) +
+    (hero.trait === 'AGGRESSIVE' ? -0.22 : 0) +
+    (hero.mental < 45 ? 0.25 : 0) +
+    (hero.hp / hero.maxHp < 0.72 ? 0.25 : 0) +
+    (alliesCloseCount === 0 ? 0.22 : -0.14 * alliesCloseCount) -
+    hero.equips.length * 0.08;
+
+  if (Math.random() >= clamp(fleeOnSightProb, 0.12, 0.94)) return false;
+
+  const fleeSteps: GridPos[] = [];
+  let cur = { ...hero.position };
+  for (let s = 0; s < 4; s++) {
+    const nbs = getWalkableNeighbors(state.maze, cur).filter(
+      (p) => !fleeSteps.some((f) => samePos(f, p))
+    );
+    if (nbs.length === 0) break;
+    nbs.sort(
+      (a, b) =>
+        manhattanDist(b, scaryEnemy.position) - manhattanDist(a, scaryEnemy.position)
+    );
+    cur = nbs[0];
+    fleeSteps.push(cur);
+  }
+  if (fleeSteps.length === 0) return false;
+
+  hero.aiState = 'FLEEING';
+  hero.path = fleeSteps;
+  hero.moveTarget = null;
+  hero.moveProgress = 0;
+  addLog(
+    state,
+    hero.id,
+    'MENTAL_LOW',
+    `💨 ひぃっ！強敵【${scaryEnemy.name}】が視界に入った！見つかる前に逃げよう！！`
+  );
+  return true;
+}
+
+function handleEnterTile(state: GameState, hero: Hero): void {
+  revealAroundHero(state, hero);
+  updateOmenForHero(state, hero);
+
+  // 近くにいる罠足止め中の味方を即救出
+  const trappedAllies = getAlliesNearby(state, hero.position, 1, hero.id).filter(
+    (a) => a.trappedUntil > state.elapsedSec
+  );
+  trappedAllies.forEach((ally) => {
+    ally.trappedUntil = 0;
+    ally.aiState = 'EXPLORING';
+    resolveRescue(state, ally, `${hero.name}の駆けつけ救出`);
+  });
+
+  // 隣接1マス以内の未開封宝箱を回収
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (Math.abs(dx) + Math.abs(dy) > 1) continue;
+      const nearbyEv = getEventAt(state.maze, {
+        x: hero.position.x + dx,
+        y: hero.position.y + dy,
+      });
+      if (nearbyEv && nearbyEv.type === 'TREASURE' && !nearbyEv.cleared) {
+        nearbyEv.cleared = true;
+        addLog(state, hero.id, 'INFO', '🎁 宝箱を見つけて開封した！');
+        grantTreasureOrDrop(state, hero, false);
+        gainHeroExp(state, hero, 20);
+        hero.mental = clamp(hero.mental + 7, 0, 100);
+      }
+    }
+  }
+
+  // 移動敵・ミミックとの接触チェック（距離1以内）
+  const contactedEnemy = state.enemies.find(
+    (e) => e.hp > 0 && manhattanDist(hero.position, e.position) <= 1
+  );
+  if (contactedEnemy) {
+    engageEnemyWithHero(state, hero, contactedEnemy);
+    return;
+  }
+
+  // 強い敵が視界に入ったら即座に回避逃走！
+  if (tryFleeFromStrongEnemyInSight(state, hero)) {
+    return;
+  }
+
+  // === 怪しい壁を性格に応じて各自が勝手に調べる！ ===
+  const adjSuspicious = findAdjacentSuspiciousWalls(state.maze, hero.position, 2);
+  if (
+    adjSuspicious.length > 0 &&
+    hero.command === 'EXPLORE' &&
+    !hero.assistingHeroId &&
+    !hero.isRallied
+  ) {
+    const targetWall = adjSuspicious[0];
+    const wKey = posKey(targetWall.x, targetWall.y);
+    const wIdx = tileIdx(targetWall.x, targetWall.y, state.maze.width);
+    const spotted = state.maze.suspiciousSpotted[wIdx] === 1;
+
+    if (spotted && !hero.checkedWalls.includes(wKey)) {
+      hero.checkedWalls.push(wKey);
+      if (hero.items.includes('BOMB') && Math.random() < 0.5) {
+        const bIdx = hero.items.indexOf('BOMB');
+        hero.items.splice(bIdx, 1);
+        addLog(state, hero.id, 'INSPECT', '💣 怪しい壁を爆弾で吹き飛ばした！');
+        openSuspiciousWall(state, hero, targetWall);
+      } else if (Math.random() < getAutoInspectProbability(hero)) {
+        // 各自の判断で勝手に調査開始！
+        hero.command = 'INSPECT';
+        hero.aiState = 'INSPECTING';
+        hero.inspectProgress = 0;
+        hero.path = [];
+        hero.moveTarget = null;
+        hero.moveProgress = 0;
+        const slow = getEffectiveInspectSpeed(hero) < 0.7;
+        addLog(
+          state,
+          hero.id,
+          'INSPECT',
+          slow
+            ? '🔍 おっ、怪しい壁だ！調べるの苦手だけど、ちょっと調べてみるか…（時間かかりそう）'
+            : '🔍 怪しい壁を見つけた！勝手に調べて道を開けてみるぞ！'
+        );
+        return;
+      } else {
+        addLog(state, hero.id, 'INFO', '👀 怪しい壁っぽいが…まあいいか、先へ進もう！');
+      }
+    }
+  }
+
+  const ev = getEventAt(state.maze, hero.position);
+  if (!ev) return;
+
+  if (ev.type === 'DEMON_LORD') {
+    enterBossBattle(state, hero.id, false);
+    return;
+  }
+
+  // === 4種類のトラップチェック（強制ワープ・吹き飛ばし強制移動・猛毒・拘束） ===
+  if (ev.type === 'TRAP' && !ev.trapDisarmed && !ev.cleared) {
+    if (hero.jobId === 'THIEF' || (hero.jobId === 'NINJA' && Math.random() < 0.82)) {
+      ev.trapDisarmed = true;
+      ev.cleared = true;
+      gainHeroExp(state, hero, 22);
+      addLog(
+        state,
+        hero.id,
+        'INSPECT',
+        hero.jobId === 'NINJA'
+          ? `🥷 忍の眼力で${ev.name}を無力化したでござる！`
+          : `🗡️ ${ev.name}を鮮やかに解除したぜ！`
+      );
+      return;
+    }
+    if (hero.jobId === 'HUNTER' && Math.random() < 0.58) {
+      ev.trapDisarmed = true;
+      ev.cleared = true;
+      gainHeroExp(state, hero, 20);
+      addLog(state, hero.id, 'INSPECT', `🏹 狩人の勘で${ev.name}を見切って回避したぜ！`);
+      return;
+    }
+    if ((hero.jobId === 'SCHOLAR' || hero.jobId === 'MERCHANT') && Math.random() < 0.4) {
+      ev.trapDisarmed = true;
+      ev.cleared = true;
+      gainHeroExp(state, hero, 20);
+      addLog(state, hero.id, 'INSPECT', `📚 ${ev.name}の構造を見抜いて解除しました！`);
+      return;
+    }
+    if (hero.jobId === 'JESTER' && Math.random() < 0.22) {
+      ev.trapDisarmed = true;
+      ev.cleared = true;
+      addLog(state, hero.id, 'INSPECT', '🃏 変なステップで罠を回避しちゃった！');
+      return;
+    }
+
+    const trapKind = ev.trapKind ?? 'SNARE';
+    ev.trapDisarmed = true;
+    ev.cleared = true;
+    hero.stats.trapsTriggered += 1;
+
+    if (trapKind === 'TELEPORT') {
+      // 🌀 強制転移トラップ：迷宮内の別の通行可能タイル(12〜24マス先)へ強制ワープ！
+      const candidates: GridPos[] = [];
+      for (let ty = 4; ty < state.maze.height - 4; ty++) {
+        for (let tx = 4; tx < state.maze.width - 4; tx++) {
+          const d = Math.abs(tx - hero.position.x) + Math.abs(ty - hero.position.y);
+          if (d >= 12 && d <= 24 && isWalkableTile(state.maze.tiles[tileIdx(tx, ty, state.maze.width)])) {
+            if (!(tx === state.demonLordPos.x && ty === state.demonLordPos.y)) {
+              candidates.push({ x: tx, y: ty });
+            }
+          }
+        }
+      }
+      if (candidates.length > 0) {
+        const dest = pickRandom(candidates);
+        hero.prevPosition = { ...hero.position };
+        hero.position = { ...dest };
+        hero.moveTarget = null;
+        hero.moveProgress = 0;
+        hero.path = [];
+        hero.mental = clamp(hero.mental - 14, 0, 100);
+        revealAroundHero(state, hero);
+        updateOmenForHero(state, hero);
+        addLog(
+          state,
+          hero.id,
+          'SOS',
+          `🌀 強制転移トラップを踏んだ！！地点(${dest.x},${dest.y})へ飛ばされたーーっ！！`
+        );
+        setAlert(state, `🌀 罠発動！${hero.name}が別の場所(${dest.x},${dest.y})へ強制ワープ！`, 'OMEN', 5);
+        return;
+      }
+    }
+
+    if (trapKind === 'WIND') {
+      // 💨 暴風吹き飛ばし床：5〜8マス先の通路へ強制移動＋小ダメージ！
+      const dmg = 10 + Math.floor(Math.random() * 6);
+      hero.hp = Math.max(1, hero.hp - dmg);
+      hero.mental = clamp(hero.mental - 9, 0, 100);
+      const windCandidates: GridPos[] = [];
+      for (let dy = -8; dy <= 8; dy++) {
+        for (let dx = -8; dx <= 8; dx++) {
+          const d = Math.abs(dx) + Math.abs(dy);
+          const nx = hero.position.x + dx;
+          const ny = hero.position.y + dy;
+          if (d >= 5 && d <= 8 && inBounds(nx, ny, state.maze.width)) {
+            if (isWalkableTile(state.maze.tiles[tileIdx(nx, ny, state.maze.width)]) && !samePos({ x: nx, y: ny }, state.demonLordPos)) {
+              windCandidates.push({ x: nx, y: ny });
+            }
+          }
+        }
+      }
+      if (windCandidates.length > 0) {
+        const dest = pickRandom(windCandidates);
+        hero.prevPosition = { ...hero.position };
+        hero.position = { ...dest };
+        hero.moveTarget = null;
+        hero.moveProgress = 0;
+        hero.path = [];
+        revealAroundHero(state, hero);
+        updateOmenForHero(state, hero);
+        addLog(state, hero.id, 'SOS', `💨 暴風トラップだ！(${dest.x},${dest.y})まで吹き飛ばされた！（HP-${dmg}）`);
+        setAlert(state, `💨 ${hero.name}が暴風トラップで強制移動させられた！`, 'SOS', 4.5);
+        return;
+      }
+    }
+
+    if (trapKind === 'POISON') {
+      // ☠️ 猛毒ガス罠：長時間(12秒)じわじわHPを削る猛毒状態に！
+      const dmg = 12 + Math.floor(Math.random() * 8);
+      hero.hp = Math.max(1, hero.hp - dmg);
+      hero.poisonTicks = Math.max(hero.poisonTicks, 12);
+      hero.mental = clamp(hero.mental - 11, 0, 100);
+      addLog(state, hero.id, 'SOS', `☠️ 猛毒ガスを吸い込んだ！体が痺れて毒が回っている…！（HP-${dmg} / 猛毒）`);
+      setAlert(state, `☠️ ${hero.name}が猛毒トラップにかかった！解毒や回復を！`, 'SOS', 4.5);
+      return;
+    }
+
+    // ⛓️ 鉄の拘束トラップ
+    const trapDmg = 18 + Math.floor(Math.random() * 12);
+    hero.hp = Math.max(1, hero.hp - trapDmg);
+    hero.mental = clamp(hero.mental - 13, 0, 100);
+    hero.trappedUntil = state.elapsedSec + 11;
+    hero.aiState = 'TRAPPED';
+    hero.path = [];
+    if (Math.random() < 0.45) hero.poisonTicks = Math.max(hero.poisonTicks, 6);
+    addLog(state, hero.id, 'SOS', `💥 ${pickDialogue(hero.jobId, 'TRAP')}（HP-${trapDmg}）`);
+    triggerSos(state, hero, '鉄の拘束罠で足止め');
+  }
+}
+
+function completeTileInspect(state: GameState, hero: Hero): void {
+  hero.inspectProgress = 0;
+
+  const suspiciousWalls = findAdjacentSuspiciousWalls(state.maze, hero.position, 2);
+  if (suspiciousWalls.length > 0) {
+    openSuspiciousWall(state, hero, suspiciousWalls[0]);
+    hero.command = 'EXPLORE';
+    return;
+  }
+
+  const ev = getEventAt(state.maze, hero.position);
+  if (ev) {
+    ev.inspected = true;
+    if (ev.type === 'TRAP' && !ev.trapDisarmed) {
+      ev.trapDisarmed = true;
+      ev.cleared = true;
+      addLog(state, hero.id, 'INSPECT', '🔧 罠を安全に解除した！');
+      hero.command = 'EXPLORE';
+      return;
+    }
+    if (ev.type === 'TREASURE' && !ev.cleared) {
+      ev.cleared = true;
+      addLog(state, hero.id, 'INSPECT', `🎁 ${pickDialogue(hero.jobId, 'INSPECT_FOUND')}`);
+      grantTreasureOrDrop(state, hero, true);
+      hero.command = 'EXPLORE';
+      return;
+    }
+  }
+
+  // 近くに擬態ミミックがいれば看破
+  const nearMimic = state.enemies.find(
+    (e) => e.hp > 0 && e.isMimic && manhattanDist(hero.position, e.position) <= 2
+  );
+  if (nearMimic) {
+    nearMimic.exposedWeakness = true;
+    const bonus = Math.round(nearMimic.maxHp * 0.25);
+    nearMimic.hp = Math.max(1, nearMimic.hp - bonus);
+    addLog(state, hero.id, 'INSPECT', `🧰 ミミック看破！先制ダメージ ${bonus}！`);
+    hero.command = 'EXPLORE';
+    return;
+  }
+
+  const { maze } = state;
+  let spottedWall = false;
+  for (let dy = -6; dy <= 6; dy++) {
+    for (let dx = -6; dx <= 6; dx++) {
+      const nx = hero.position.x + dx;
+      const ny = hero.position.y + dy;
+      if (!inBounds(nx, ny, maze.width)) continue;
+      if (!hasLineOfSight(maze.tiles, maze.width, hero.position, { x: nx, y: ny })) continue;
+      const idx = tileIdx(nx, ny, maze.width);
+      if (maze.seen[idx] === 0) {
+        maze.seen[idx] = SEEN_MAPPED;
+        if (maze.tiles[idx] === TILE_WALL || maze.tiles[idx] === TILE_SUSPICIOUS_WALL) {
+          maze.mappedWallsCount += 1;
+        }
+      }
+      if (maze.tiles[idx] === TILE_SUSPICIOUS_WALL) {
+        maze.suspiciousSpotted[idx] = 1;
+        spottedWall = true;
+      }
+    }
+  }
+  maze.renderVersion += 1;
+
+  if (spottedWall) {
+    addLog(state, hero.id, 'INSPECT', '🔍 周囲を精査して「怪しい壁」の位置を特定したぞ！');
+  } else if (Math.random() < 0.42) {
+    grantTreasureOrDrop(state, hero, false);
+  } else {
+    addLog(state, hero.id, 'INSPECT', '🔍 周囲の壁と通路を精密マッピング完了！異常なし！');
+  }
+  hero.command = 'EXPLORE';
+}
+
+function tryAutoUseItems(
+  state: GameState,
+  hero: Hero,
+  inCombat: boolean,
+  enemy: EnemyEntity | null
+): boolean {
+  // 1. 万能解毒薬: 毒状態なら即解毒！
+  if (hero.hp > 0 && hero.poisonTicks > 0 && hero.items.includes('ANTIDOTE')) {
+    const idx = hero.items.indexOf('ANTIDOTE');
+    hero.items.splice(idx, 1);
+    hero.poisonTicks = 0;
+    const heal = Math.round(hero.maxHp * 0.22);
+    hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+    hero.lastCombatVisual = { actor: 'HEAL', amount: heal, label: '💚解毒薬', at: state.elapsedSec };
+    addLog(state, hero.id, 'INFO', `💚 万能解毒薬で猛毒を完治！（HP+${heal}）`);
+    return true;
+  }
+
+  // 2. 女神の秘薬: ピンチ時にHP/MP/精神力を全回復！
+  if (hero.hp > 0 && hero.hp <= hero.maxHp * 0.42 && hero.items.includes('MEGA_ELIXIR')) {
+    const idx = hero.items.indexOf('MEGA_ELIXIR');
+    hero.items.splice(idx, 1);
+    const heal = hero.maxHp - hero.hp;
+    hero.hp = hero.maxHp;
+    hero.mp = hero.maxMp;
+    hero.poisonTicks = 0;
+    hero.mental = 100;
+    hero.lastCombatVisual = { actor: 'HEAL', amount: heal, label: '🌟女神の秘薬', at: state.elapsedSec };
+    addLog(state, hero.id, 'INSPECT', `🌟 女神の秘薬を使用！HP・MP・精神力が完全回復！！`);
+    return true;
+  }
+
+  // 3. 生命のエリクサー
+  if (hero.hp > 0 && hero.hp <= hero.maxHp * 0.45 && hero.items.includes('POTION')) {
+    const idx = hero.items.indexOf('POTION');
+    hero.items.splice(idx, 1);
+    const heal = Math.round(hero.maxHp * 0.45);
+    hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+    hero.mental = clamp(hero.mental + 8, 0, 100);
+    hero.lastCombatVisual = { actor: 'HEAL', amount: heal, label: 'エリクサー', at: state.elapsedSec };
+    addLog(state, hero.id, 'INFO', `🧪 生命のエリクサーを飲んだ！（HP+${heal}）`);
+    return true;
+  }
+
+  if (
+    inCombat &&
+    enemy &&
+    enemy.isStrong &&
+    (hero.hp <= hero.maxHp * 0.34 || hero.mental < 26) &&
+    hero.items.includes('SMOKE_BOMB')
+  ) {
+    const idx = hero.items.indexOf('SMOKE_BOMB');
+    hero.items.splice(idx, 1);
+    const escapePath = findPathKnownMazeBFS(state.maze, hero.position, state.startPos, 200);
+    const dest = escapePath[Math.min(3, escapePath.length - 1)] ?? getWalkableNeighbors(state.maze, hero.position)[0];
+    if (dest) {
+      hero.prevPosition = { ...hero.position };
+      hero.position = { ...dest };
+      hero.moveTarget = null;
+      hero.moveProgress = 0;
+      hero.path = [];
+      hero.aiState = 'RESTING';
+      hero.restUntil = state.elapsedSec + 5.5;
+      addLog(state, hero.id, 'INFO', '💨 煙玉で強敵から離脱！安全圏で少し休憩しよう！');
+      if (hero.isSos) resolveRescue(state, hero, '煙玉での離脱');
+      revealAroundHero(state, hero);
+      return true;
+    }
+  }
+
+  if (inCombat && enemy && enemy.isStrong && enemy.hp > 20 && hero.items.includes('BOMB')) {
+    const idx = hero.items.indexOf('BOMB');
+    hero.items.splice(idx, 1);
+    const dmg = 48 + Math.floor(Math.random() * 14);
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    hero.stats.damageDealt += dmg;
+    hero.lastCombatVisual = { actor: 'SKILL', amount: dmg, label: '魔導爆弾！', at: state.elapsedSec };
+    addLog(state, hero.id, 'COMBAT', `💣 ${enemy.name}に魔導爆弾を投げつけた！（${dmg}ダメージ！）`);
+    return true;
+  }
+
+  return false;
+}
+
+/** 徘徊する敵キャラクターの移動＆追尾AI */
+function tickEnemiesMovement(state: GameState, dt: number, tempoMult: number): void {
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0 || !enemy.canMove) continue;
+
+    // 戦闘中かチェック（勇者が距離1以内にいれば移動せず戦闘に専念）
+    const nearbyHero = state.heroes.find(
+      (h) =>
+        h.hp > 0 &&
+        h.trappedUntil <= state.elapsedSec &&
+        h.aiState !== 'FLEEING' &&
+        manhattanDist(h.position, enemy.position) <= 1
+    );
+    if (nearbyHero) {
+      enemy.inCombat = true;
+      enemy.moveTarget = null;
+      enemy.moveProgress = 0;
+      if (!enemy.encountered) {
+        engageEnemyWithHero(state, nearbyHero, enemy);
+      }
+      continue;
+    }
+    enemy.inCombat = false;
+
+    if (enemy.moveTarget) {
+      const moveRate = (enemy.tier >= 3 ? 0.5 : 0.42) * tempoMult;
+      enemy.moveProgress += moveRate * dt;
+      if (enemy.moveProgress >= 1) {
+        enemy.position = { ...enemy.moveTarget };
+        enemy.moveTarget = null;
+        enemy.moveProgress = 0;
+        enemy.moveCooldown = 0.7 + Math.random() * 1.1;
+
+        // 敵が移動して勇者に接触したら遭遇バトル開始！
+        const hitHero = state.heroes.find(
+          (h) =>
+            h.hp > 0 &&
+            h.trappedUntil <= state.elapsedSec &&
+            h.aiState !== 'FLEEING' &&
+            manhattanDist(h.position, enemy.position) <= 1
+        );
+        if (hitHero) {
+          engageEnemyWithHero(state, hitHero, enemy);
+        }
+      }
+      continue;
+    }
+
+    enemy.moveCooldown -= dt * tempoMult;
+    if (enemy.moveCooldown > 0) continue;
+
+    const neighbors = getWalkableNeighbors(state.maze, enemy.position).filter(
+      (p) => !samePos(p, state.demonLordPos) && manhattanDist(p, state.startPos) >= 4
+    );
+    if (neighbors.length === 0) {
+      enemy.moveCooldown = 2;
+      continue;
+    }
+
+    // 視線の通る5マス以内に勇者がいれば追尾！
+    const chaseTarget = state.heroes
+      .filter(
+        (h) =>
+          h.hp > 0 &&
+          h.aiState !== 'FLEEING' &&
+          manhattanDist(h.position, enemy.position) <= 5 &&
+          hasLineOfSight(state.maze.tiles, state.maze.width, enemy.position, h.position)
+      )
+      .sort(
+        (a, b) =>
+          manhattanDist(a.position, enemy.position) -
+          manhattanDist(b.position, enemy.position)
+      )[0];
+
+    if (chaseTarget) {
+      neighbors.sort(
+        (a, b) =>
+          manhattanDist(a, chaseTarget.position) - manhattanDist(b, chaseTarget.position)
+      );
+      enemy.moveTarget = neighbors[0];
+    } else {
+      // 通常パトロール（homePos から半径6マス以内でランダム巡回）
+      const patrolPool = neighbors.filter((p) => manhattanDist(p, enemy.homePos) <= 6);
+      enemy.moveTarget = pickRandom(patrolPool.length > 0 ? patrolPool : neighbors);
+    }
+  }
+}
+
+/** 複数人共闘対応の戦闘ティック（敵から距離3マス以内の仲間・班メンバーが全員参戦！） */
+function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, tempoMult: number): void {
+  if (enemy.hp <= 0) return;
+
+  const engagedClose = state.heroes.some(
+    (h) =>
+      h.hp > 0 &&
+      manhattanDist(h.position, enemy.position) <= 1 &&
+      h.trappedUntil <= state.elapsedSec &&
+      h.aiState !== 'FLEEING'
+  );
+  if (!engagedClose) {
+    enemy.inCombat = false;
+    return;
+  }
+  enemy.inCombat = true;
+
+  const fighters = state.heroes.filter(
+    (h) =>
+      h.hp > 0 &&
+      manhattanDist(h.position, enemy.position) <= 3 &&
+      h.trappedUntil <= state.elapsedSec &&
+      h.aiState !== 'FLEEING'
+  );
+  if (fighters.length === 0) return;
+
+  const knightPresent = fighters.find((h) => h.jobId === 'KNIGHT' && h.hp > h.maxHp * 0.25);
+
+  for (const hero of fighters) {
+    hero.aiState = 'COMBAT';
+    hero.moveTarget = null;
+    hero.moveProgress = 0;
+    hero.actionCooldown -= dt * tempoMult;
+    if (hero.actionCooldown > 0) continue;
+
+    if (tryAutoUseItems(state, hero, true, enemy)) {
+      hero.actionCooldown = 1.1;
+      if (enemy.hp <= 0) break;
+      continue;
+    }
+
+    // 自律戦闘離脱判断
+    const hpRatio = hero.hp / hero.maxHp;
+    const isSquishy =
+      hero.jobId === 'MAGE' ||
+      hero.jobId === 'PRIEST' ||
+      hero.jobId === 'SCHOLAR' ||
+      hero.jobId === 'BARD' ||
+      hero.jobId === 'THIEF';
+    const baseRetreatHp = isSquishy ? 0.45 : 0.32;
+    const traitAdj =
+      hero.trait === 'CAUTIOUS' ? 0.12 : hero.trait === 'AGGRESSIVE' ? -0.1 : 0;
+    const mentalAdj = hero.mental < 35 ? 0.14 : 0;
+    const soloStrongThreat = enemy.isStrong && fighters.length === 1 && hpRatio < 0.6;
+    const retreatThreshold = clamp(baseRetreatHp + traitAdj + mentalAdj, 0.2, 0.68);
+
+    if (hpRatio <= retreatThreshold || soloStrongThreat || (hero.mental < 26 && Math.random() < 0.35)) {
+      const retreatProb =
+        (hpRatio <= 0.26 ? 0.78 : 0.44) +
+        (soloStrongThreat ? 0.24 : 0) +
+        (fighters.length >= 2 ? -0.25 : 0) +
+        (hero.trait === 'CAUTIOUS' ? 0.15 : 0) +
+        (hero.trait === 'AGGRESSIVE' ? -0.14 : 0);
+
+      if (Math.random() < clamp(retreatProb, 0.12, 0.88)) {
+        const escapeSuccess =
+          hero.jobId === 'NINJA'
+            ? 0.99
+            : (hero.jobId === 'THIEF'
+                ? 0.9
+                : hero.jobId === 'KNIGHT' || hero.jobId === 'WARRIOR'
+                ? 0.65
+                : 0.78) - (enemy.isStrong ? 0.1 : 0);
+
+        const escapePath = findPathKnownMazeBFS(state.maze, hero.position, state.startPos, 200);
+        const retreatDest =
+          escapePath[Math.min(3, escapePath.length - 1)] ??
+          getWalkableNeighbors(state.maze, hero.position)[0];
+
+        if (retreatDest && Math.random() < escapeSuccess) {
+          hero.prevPosition = { ...hero.position };
+          hero.position = { ...retreatDest };
+          hero.moveTarget = null;
+          hero.moveProgress = 0;
+          hero.path = [];
+          hero.aiState = 'RESTING';
+          hero.restUntil = state.elapsedSec + 6.5;
+          hero.actionCooldown = 2.0;
+          addLog(
+            state,
+            hero.id,
+            hero.mental < 38 ? 'MENTAL_LOW' : 'INFO',
+            `🏃 ピンチと判断！${enemy.name}から離脱して休憩・体力回復に入る！`
+          );
+          if (hero.isSos) {
+            hero.isSos = false;
+            hero.sosReason = null;
+          }
+          revealAroundHero(state, hero);
+          continue;
+        } else {
+          hero.aiState = 'FLEEING';
+          hero.actionCooldown = 1.8;
+          addLog(state, hero.id, 'SOS', `💦 逃げようとしたが${enemy.name}に回り込まれた！`);
+          triggerSos(state, hero, `${enemy.name}から離脱失敗`);
+          continue;
+        }
+      }
+    }
+
+    // 僧侶の回復
+    if (hero.jobId === 'PRIEST' && hero.mp > 0) {
+      const wounded = [...fighters]
+        .filter((f) => f.hp < f.maxHp * 0.7 || f.poisonTicks > 0)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (wounded) {
+        hero.mp -= 1;
+        const heal = 32 + Math.floor(Math.random() * 10);
+        wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
+        wounded.poisonTicks = 0;
+        wounded.mental = clamp(wounded.mental + 10, 0, 100);
+        hero.actionCooldown = 1.9;
+        hero.lastCombatVisual = { actor: 'HEAL', amount: heal, label: `ヒール→${wounded.name}`, at: state.elapsedSec };
+        addLog(state, hero.id, 'COMBAT', `✨ ${wounded.name}を回復！（HP+${heal}）`);
+        continue;
+      }
+    }
+
+    // 攻撃処理
+    let dmgMult = 1.0;
+    let skillLabel = fighters.length >= 2 ? '連携攻撃' : '攻撃';
+    let isSkill = false;
+
+    if ((hero.jobId === 'MAGE' || hero.jobId === 'SAGE') && hero.mp > 0) {
+      hero.mp -= 1;
+      dmgMult = hero.jobId === 'MAGE' ? 1.65 : 1.38;
+      skillLabel = hero.jobId === 'MAGE' ? 'フレイムバースト！' : 'アークボルト！';
+      isSkill = true;
+    } else if (hero.jobId === 'SUMMONER' && hero.mp > 0) {
+      hero.mp -= 1;
+      dmgMult = fighters.length === 1 ? 1.72 : 1.5;
+      hero.shieldUntil = Math.max(hero.shieldUntil, state.elapsedSec + 3.2);
+      skillLabel = '🐉 精霊召喚・蒼炎撃！';
+      isSkill = true;
+    } else if (hero.jobId === 'MARTIAL_ARTIST' && Math.random() < 0.36) {
+      dmgMult = 1.85;
+      skillLabel = '🥊 怒涛の連撃拳！！';
+      isSkill = true;
+    } else if (hero.jobId === 'HUNTER' && Math.random() < 0.34) {
+      dmgMult = 1.55;
+      skillLabel = '🏹 急所貫通矢！';
+      isSkill = true;
+    } else if (hero.jobId === 'NINJA' && Math.random() < 0.32) {
+      dmgMult = 1.5;
+      skillLabel = '🥷 影分身・手裏剣乱舞！';
+      isSkill = true;
+    } else if (hero.jobId === 'FORTUNE_TELLER' && hero.mp > 0 && Math.random() < 0.45) {
+      hero.mp -= 1;
+      dmgMult = 1.42;
+      hero.mental = clamp(hero.mental + 8, 0, 100);
+      skillLabel = '🌙 アルカナ・スターダスト！';
+      isSkill = true;
+    }
+
+    if (hero.jobId === 'JESTER') {
+      const r = Math.random();
+      if (r < 0.15) {
+        dmgMult = 3.0;
+        skillLabel = '🃏 奇跡の会心！！';
+        isSkill = true;
+      } else if (r > 0.8) {
+        hero.actionCooldown = 1.6;
+        hero.lastCombatVisual = { actor: 'HERO', amount: 0, label: 'すべった!(MISS)', at: state.elapsedSec };
+        addLog(state, hero.id, 'COMBAT', '🃏 派手にすべって攻撃を外した！');
+        continue;
+      }
+    }
+
+    if (fighters.length >= 2) dmgMult *= 1.1;
+    const isEncouraged = hero.encourageUntil > state.elapsedSec;
+    if (isEncouraged) dmgMult *= 1.35;
+    if (hero.bardBuffUntil > state.elapsedSec) dmgMult *= 1.2;
+    if (hero.trait === 'SHOW_OFF' && state.selectedHeroId === hero.id) dmgMult *= 1.15;
+    if (enemy.exposedWeakness) dmgMult *= 1.3;
+    if (hero.mental < 35) dmgMult *= 0.82;
+
+    const dmg = Math.max(4, Math.round(hero.atk * dmgMult - enemy.def * 0.45 + (Math.random() * 6 - 3)));
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    hero.stats.damageDealt += dmg;
+    hero.actionCooldown = 1.8 / (hero.speed * (isEncouraged ? 1.2 : 1.0));
+    hero.lastCombatVisual = { actor: isSkill ? 'SKILL' : 'HERO', amount: dmg, label: skillLabel, at: state.elapsedSec };
+
+    if (isSkill || Math.random() < 0.35) {
+      addLog(state, hero.id, 'COMBAT', `${hero.emoji} ${enemy.name}に${skillLabel}（${dmg}ダメージ）`);
+    }
+
+    if (enemy.hp <= 0) break;
+  }
+
+  // 撃破判定
+  if (enemy.hp <= 0) {
+    enemy.inCombat = false;
+    const isStrong = enemy.isStrong;
+    const expReward = enemy.tier * 34 + (isStrong ? 36 : 16);
+    fighters.forEach((f) => {
+      f.stats.enemiesDefeated += 1;
+      f.aiState = 'EXPLORING';
+      f.assistingHeroId = null;
+      f.mental = clamp(f.mental + (isStrong ? 14 : 6), 0, 100);
+      gainHeroExp(state, f, expReward);
+      if (f.isSos) {
+        const rescuers = fighters.filter((o) => o.id !== f.id);
+        if (rescuers.length > 0) {
+          gainHeroExp(state, rescuers[0], 35);
+          resolveRescue(state, f, `${rescuers[0].name}との共闘撃破`);
+        } else {
+          f.isSos = false;
+          f.sosReason = null;
+        }
+      }
+    });
+    const victor = fighters[0];
+    addLog(
+      state,
+      victor.id,
+      'COMBAT',
+      fighters.length >= 2
+        ? `🎉 ${fighters.length}人で力を合わせて${enemy.name}を撃破！`
+        : `🎉 ${enemy.name}を撃破！${pickDialogue(victor.jobId, 'COMBAT_WIN')}`
+    );
+    if (isStrong || enemy.tier >= 3) {
+      grantTreasureOrDrop(state, victor, true);
+    } else if (Math.random() < 0.5) {
+      grantTreasureOrDrop(state, victor, false);
+    }
+    return;
+  }
+
+  // 敵の反撃
+  enemy.attackCooldown -= dt * tempoMult;
+  if (enemy.attackCooldown <= 0) {
+    enemy.attackCooldown = enemy.isStrong ? 2.15 : 2.35;
+    // 並び順で前衛(先頭側)ほどターゲットになりやすい（並び順の戦略的意味！）
+    const weightedPool: Hero[] = [];
+    fighters.forEach((f) => {
+      const slotIdx = state.heroes.findIndex((h) => h.id === f.id);
+      const weight = slotIdx <= 1 ? 3 : slotIdx <= 3 ? 2 : 1;
+      for (let w = 0; w < weight; w++) weightedPool.push(f);
+    });
+    let target = pickRandom(weightedPool.length > 0 ? weightedPool : fighters);
+    let covered = false;
+    if (knightPresent && target.id !== knightPresent.id && Math.random() < 0.65) {
+      target = knightPresent;
+      covered = true;
+    }
+
+    const defFactor = target.shieldUntil > state.elapsedSec ? 0.3 : 1.0;
+    const effDef =
+      target.encourageUntil > state.elapsedSec ? Math.round(target.def * 1.35) : target.def;
+    const dmg = Math.max(
+      3,
+      Math.round((enemy.atk - effDef * 0.55 + (Math.random() * 5 - 2)) * defFactor)
+    );
+    target.hp = Math.max(0, target.hp - dmg);
+    target.mental = clamp(target.mental - (enemy.isStrong ? 5 : 2), 0, 100);
+    target.lastCombatVisual = {
+      actor: 'ENEMY',
+      amount: dmg,
+      label: covered ? '🛡️ かばった！' : `${enemy.name}の攻撃`,
+      at: state.elapsedSec,
+    };
+
+    if (covered) {
+      addLog(state, target.id, 'COMBAT', `🛡️ 仲間をかばった！（HP-${dmg}）`);
+    } else if (dmg >= 14 || target.hp <= target.maxHp * 0.42) {
+      addLog(state, target.id, 'COMBAT', `💢 ${enemy.name}の反撃！HP-${dmg}（残${target.hp}）`);
+    }
+
+    // 毒系モンスターの攻撃で毒付与 / サキュバスの魅了で精神力低下
+    if (
+      (enemy.spriteId === 'spider' ||
+        enemy.spriteId === 'slime' ||
+        enemy.spriteId === 'hydra' ||
+        enemy.spriteId === 'medusa' ||
+        enemy.spriteId === 'chimera') &&
+      Math.random() < 0.35
+    ) {
+      target.poisonTicks = Math.max(target.poisonTicks, 7);
+    }
+    if (enemy.spriteId === 'succubus' && Math.random() < 0.45) {
+      target.mental = clamp(target.mental - 10, 0, 100);
+      addLog(state, target.id, 'MENTAL_LOW', `💋 サキュバスの魅了で気が揺らいだ…！（精神力低下）`);
+    }
+
+    if (target.hp <= 0) {
+      if (checkPhoenixRevive(state, target)) {
+        return;
+      }
+      target.aiState = 'DEAD';
+      target.isSos = false;
+      target.assistingHeroId = null;
+      addLog(state, target.id, 'SOS', `💀 ${target.name}は力尽きて倒れた……！`);
+      setAlert(state, `💀 ${target.name}が戦闘不能になった！`, 'SOS', 5);
+      state.heroes.forEach((h) => {
+        if (h.hp > 0) h.mental = clamp(h.mental - 13, 0, 100);
+      });
+    } else if (
+      (enemy.isStrong && target.hp <= target.maxHp * 0.45) ||
+      target.hp <= target.maxHp * 0.3
+    ) {
+      triggerSos(state, target, `${enemy.name}戦で瀕死`);
+    }
+  }
+}
+
+export function enterBossBattle(
+  state: GameState,
+  discoveredByHeroId: string | null,
+  timedOut: boolean
+): void {
+  if (state.phase === 'BOSS_BATTLE' || state.phase === 'RESULT') return;
+  state.phase = 'BOSS_BATTLE';
+  state.mapOverlayOpen = false;
+  state.regroupSelecting = false;
+  state.rallyActive = false;
+  recordSeenEnemy(state, 'demon_lord');
+
+  const bossIdx = tileIdx(state.demonLordPos.x, state.demonLordPos.y, state.maze.width);
+  state.maze.seen[bossIdx] = SEEN_VISITED;
+  state.maze.renderVersion += 1;
+
+  const survivors = state.heroes.filter((h) => h.hp > 0);
+  survivors.forEach((h) => {
+    h.position = { ...state.demonLordPos };
+    h.moveTarget = null;
+    h.moveProgress = 0;
+    h.path = [];
+    h.trappedUntil = 0;
+    h.isSos = false;
+    h.sosReason = null;
+    h.assistingHeroId = null;
+    h.isRallied = false;
+    h.aiState = 'COMBAT';
+    h.actionCooldown = 0.6 + Math.random() * 0.8;
+    h.mental = clamp(h.mental + 18, 0, 100);
+    addLog(state, h.id, 'OMEN', pickDialogue(h.jobId, 'BOSS_START'));
+  });
+
+  // 完全オート魔王戦：ダンジョンレベルに応じて魔王もインフレ強化！
+  const lvScale = 1 + (Math.max(1, state.dungeonLevel) - 1) * 0.28;
+  const bossMaxHp = Math.round((timedOut ? 1720 : 1460) * lvScale);
+  const bossAtk = Math.round((timedOut ? 58 : 50) * lvScale);
+  const bossDef = Math.round((timedOut ? 16 : 13) * (1 + (state.dungeonLevel - 1) * 0.18));
+  const totalEquipsCount = state.heroes.reduce((acc, h) => acc + h.equips.length, 0);
+
+  const bossBattle: BossBattleState = {
+    bossName:
+      state.dungeonLevel > 1
+        ? `Lv.${state.dungeonLevel} ${timedOut ? '完全覚醒・魔王ヴァルゴス' : '魔王ヴァルゴス'}`
+        : timedOut
+        ? '完全覚醒・魔王ヴァルゴス'
+        : '魔王ヴァルゴス',
+    bossEmoji: '😈',
+    bossHp: bossMaxHp,
+    bossMaxHp,
+    bossAtk,
+    bossDef,
+    bossPhase: 1,
+    bossActionCooldown: 2.0,
+    chargeWarning: null,
+    discoveredByHeroId,
+    timedOut,
+    ancientBlessingStacks: state.ancientBlessingStacks,
+    totalEquipsCount,
+    visualEvents: [
+      {
+        id: makeLogId(),
+        actorName: 'システム',
+        actorEmoji: '👑',
+        isBoss: false,
+        text: timedOut
+          ? '制限時間超過！完全覚醒した魔王の前に生存者全員が自動集結！完全オート決戦開始！'
+          : `${state.heroes.find((h) => h.id === discoveredByHeroId)?.name ?? '勇者'}が迷宮最奥で魔王を発見！全員集結・完全オート決戦開始！`,
+        damage: 0,
+        at: state.elapsedSec,
+      },
+    ],
+    battleElapsedSec: 0,
+  };
+  state.bossBattle = bossBattle;
+}
+
+function tickBossBattle(state: GameState, dt: number): void {
+  const boss = state.bossBattle;
+  if (!boss) return;
+
+  boss.battleElapsedSec += dt;
+  const survivors = state.heroes.filter((h) => h.hp > 0);
+  if (survivors.length === 0) {
+    finishGame(state, false);
+    return;
+  }
+
+  const pushVisual = (ev: Omit<BossBattleVisual, 'id' | 'at'>) => {
+    boss.visualEvents.unshift({ ...ev, id: makeLogId(), at: state.elapsedSec });
+    if (boss.visualEvents.length > 10) boss.visualEvents.pop();
+  };
+
+  if (survivors.some((h) => h.jobId === 'BARD')) {
+    survivors.forEach((h) => {
+      h.mental = clamp(h.mental + 2.2 * dt, 0, 100);
+      h.bardBuffUntil = Math.max(h.bardBuffUntil, state.elapsedSec + 2);
+    });
+  }
+
+  const blessingMult = 1 + boss.ancientBlessingStacks * 0.1;
+
+  for (const hero of survivors) {
+    hero.actionCooldown -= dt;
+    if (hero.actionCooldown > 0) continue;
+
+    if (hero.hp <= hero.maxHp * 0.5 && hero.items.includes('MEGA_ELIXIR')) {
+      const idx = hero.items.indexOf('MEGA_ELIXIR');
+      hero.items.splice(idx, 1);
+      const heal = Math.round(hero.maxHp * 0.85);
+      hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+      hero.poisonTicks = 0;
+      hero.mental = clamp(hero.mental + 35, 0, 100);
+      hero.actionCooldown = 1.1;
+      pushVisual({
+        actorName: hero.name,
+        actorEmoji: '✨',
+        isBoss: false,
+        text: `${hero.name}が極上エリクサーで完全回復！`,
+        damage: heal,
+        isHeal: true,
+      });
+      continue;
+    }
+
+    if (hero.hp <= hero.maxHp * 0.45 && hero.items.includes('POTION')) {
+      const idx = hero.items.indexOf('POTION');
+      hero.items.splice(idx, 1);
+      const heal = Math.round(hero.maxHp * 0.48);
+      hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+      hero.actionCooldown = 1.2;
+      pushVisual({
+        actorName: hero.name,
+        actorEmoji: '🧪',
+        isBoss: false,
+        text: `${hero.name}がエリクサーで回復！`,
+        damage: heal,
+        isHeal: true,
+      });
+      continue;
+    }
+
+    if (hero.items.includes('BOMB')) {
+      const idx = hero.items.indexOf('BOMB');
+      hero.items.splice(idx, 1);
+      const dmg = Math.round(58 * blessingMult);
+      boss.bossHp = Math.max(0, boss.bossHp - dmg);
+      hero.stats.damageDealt += dmg;
+      hero.actionCooldown = 1.4;
+      pushVisual({
+        actorName: hero.name,
+        actorEmoji: '💣',
+        isBoss: false,
+        text: `${hero.name}の魔導爆弾が魔王に直撃！`,
+        damage: dmg,
+        isCrit: true,
+      });
+      if (boss.bossHp <= 0) break;
+      continue;
+    }
+
+    if (hero.jobId === 'PRIEST' && hero.mp > 0) {
+      const injured = [...survivors].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (injured && injured.hp < injured.maxHp * 0.72) {
+        hero.mp -= 1;
+        const heal = Math.round((34 + Math.random() * 10) * blessingMult);
+        injured.hp = Math.min(injured.maxHp, injured.hp + heal);
+        injured.mental = clamp(injured.mental + 10, 0, 100);
+        hero.actionCooldown = 2.0;
+        pushVisual({
+          actorName: hero.name,
+          actorEmoji: '✨',
+          isBoss: false,
+          text: `${hero.name}が${injured.name}を癒やした！`,
+          damage: heal,
+          isHeal: true,
+        });
+        continue;
+      }
+    }
+
+    let mult = blessingMult;
+    let isCrit = false;
+    if (hero.jobId === 'HERO') {
+      mult *= 1.5;
+      isCrit = true;
+    }
+    if ((hero.jobId === 'MAGE' || hero.jobId === 'SAGE') && hero.mp > 0) {
+      hero.mp -= 1;
+      mult *= hero.jobId === 'MAGE' ? 1.65 : 1.4;
+      isCrit = true;
+    } else if (hero.jobId === 'SUMMONER' && hero.mp > 0) {
+      hero.mp -= 1;
+      mult *= 1.6;
+      isCrit = true;
+    } else if (hero.jobId === 'MARTIAL_ARTIST' && Math.random() < 0.38) {
+      mult *= 1.85;
+      isCrit = true;
+    } else if (hero.jobId === 'HUNTER' && Math.random() < 0.35) {
+      mult *= 1.55;
+      isCrit = true;
+    } else if (hero.jobId === 'NINJA' && Math.random() < 0.35) {
+      mult *= 1.5;
+      isCrit = true;
+    } else if (hero.jobId === 'FORTUNE_TELLER' && hero.mp > 0) {
+      hero.mp -= 1;
+      mult *= 1.38;
+      survivors.forEach((s) => {
+        s.mental = clamp(s.mental + 4, 0, 100);
+      });
+      isCrit = true;
+    }
+    if (hero.jobId === 'JESTER') {
+      const r = Math.random();
+      if (r < 0.18) {
+        mult *= 3.0;
+        isCrit = true;
+      } else if (r > 0.85) {
+        hero.actionCooldown = 1.6;
+        pushVisual({
+          actorName: hero.name,
+          actorEmoji: '🃏',
+          isBoss: false,
+          text: `${hero.name}は魔王の前でズッコケた！`,
+          damage: 0,
+        });
+        continue;
+      }
+    }
+    mult *= 1 + hero.bossMultBonus;
+    const bossEncouraged = hero.encourageUntil > state.elapsedSec;
+    if (bossEncouraged) mult *= 1.35;
+    if (hero.bardBuffUntil > state.elapsedSec) mult *= 1.18;
+    if (hero.mental < 35) mult *= 0.82;
+
+    const rawAtk = hero.atk * mult * (0.9 + Math.random() * 0.25);
+    const dmg = Math.max(5, Math.round(rawAtk - boss.bossDef));
+    boss.bossHp = Math.max(0, boss.bossHp - dmg);
+    hero.stats.damageDealt += dmg;
+    hero.actionCooldown = 1.75 / (hero.speed * (bossEncouraged ? 1.2 : 1.0));
+    hero.lastCombatVisual = { actor: isCrit ? 'SKILL' : 'HERO', amount: dmg, label: '攻撃', at: state.elapsedSec };
+
+    const speech = Math.random() < 0.35 ? pickDialogue(hero.jobId, 'BOSS_ATTACK') : `${hero.name}の攻撃！`;
+    addLog(state, hero.id, 'COMBAT', `${hero.emoji} ${speech}（${dmg}ダメージ）`);
+    pushVisual({
+      actorName: hero.name,
+      actorEmoji: hero.emoji,
+      isBoss: false,
+      text: isCrit ? `${hero.name}の会心の一撃！` : `${hero.name}の攻撃！`,
+      damage: dmg,
+      isCrit,
+    });
+
+    if (boss.bossHp <= 0) break;
+  }
+
+  if (boss.bossHp <= 0) {
+    finishGame(state, true);
+    return;
+  }
+
+  const hpRatio = boss.bossHp / boss.bossMaxHp;
+  if (hpRatio <= 0.3 && boss.bossPhase < 3) {
+    boss.bossPhase = 3;
+    boss.chargeWarning = '⚠️ 魔王が「終末の瘴気」を溜めている！';
+  } else if (hpRatio <= 0.62 && boss.bossPhase < 2) {
+    boss.bossPhase = 2;
+  }
+
+  boss.bossActionCooldown -= dt;
+  if (boss.bossActionCooldown <= 0) {
+    boss.bossActionCooldown = boss.bossPhase === 3 ? 1.75 : boss.bossPhase === 2 ? 2.0 : 2.25;
+    const isAoe = boss.bossPhase >= 2 && (boss.chargeWarning !== null || Math.random() < 0.42);
+    if (isAoe) {
+      boss.chargeWarning = null;
+      const baseAoe = Math.round(boss.bossAtk * (boss.bossPhase === 3 ? 0.88 : 0.72));
+      survivors.forEach((h) => {
+        const effDef = h.encourageUntil > state.elapsedSec ? Math.round(h.def * 1.35) : h.def;
+        const dmg = Math.max(
+          5,
+          Math.round((baseAoe - effDef * 0.45) / (1 + boss.ancientBlessingStacks * 0.06))
+        );
+        h.hp = Math.max(0, h.hp - dmg);
+        h.mental = clamp(h.mental - 6, 0, 100);
+        if (h.hp <= 0 && !checkPhoenixRevive(state, h)) h.aiState = 'DEAD';
+      });
+      pushVisual({
+        actorName: boss.bossName,
+        actorEmoji: '🟣',
+        isBoss: true,
+        text: '魔王の「暗黒瘴気波」！全員に大ダメージ！',
+        damage: baseAoe,
+      });
+    } else {
+      // 並び順で前のキャラほど魔王の単体攻撃を受けやすい
+      const bossWeighted: Hero[] = [];
+      survivors.forEach((s) => {
+        const slotIdx = state.heroes.findIndex((h) => h.id === s.id);
+        const w = slotIdx <= 1 ? 3 : slotIdx <= 3 ? 2 : 1;
+        for (let k = 0; k < w; k++) bossWeighted.push(s);
+      });
+      let target = pickRandom(bossWeighted.length > 0 ? bossWeighted : survivors);
+      const knight = survivors.find((h) => h.jobId === 'KNIGHT' && h.hp > h.maxHp * 0.25);
+      let covered = false;
+      if (knight && knight.id !== target.id && Math.random() < 0.55) {
+        target = knight;
+        covered = true;
+      }
+      const effTargetDef =
+        target.encourageUntil > state.elapsedSec ? Math.round(target.def * 1.35) : target.def;
+      const dmg = Math.max(7, Math.round(boss.bossAtk * 1.15 - effTargetDef * 0.55));
+      target.hp = Math.max(0, target.hp - dmg);
+      target.mental = clamp(target.mental - 5, 0, 100);
+      if (target.hp <= 0 && !checkPhoenixRevive(state, target)) target.aiState = 'DEAD';
+      pushVisual({
+        actorName: boss.bossName,
+        actorEmoji: '😈',
+        isBoss: true,
+        text: covered
+          ? `騎士${target.name}が魔王の一撃をかばった！`
+          : `魔王の闇爪が${target.name}を襲う！`,
+        damage: dmg,
+      });
+    }
+
+    if (state.heroes.every((h) => h.hp <= 0)) {
+      finishGame(state, false);
+    }
+  }
+}
+
+function computeResult(state: GameState, victory: boolean): GameResult {
+  const totalHeroes = state.heroes.length;
+  const survivorsList = state.heroes.filter((h) => h.hp > 0);
+  const survivors = survivorsList.length;
+  const avgHpPercent =
+    survivors > 0
+      ? Math.round(
+          (survivorsList.reduce((acc, h) => acc + h.hp / h.maxHp, 0) / totalHeroes) * 100
+        )
+      : 0;
+  const explorationRate = getExplorationRate(state.maze);
+  const hiddenFoundCount = state.ancientBlessingStacks;
+
+  let score = 0;
+  if (victory) {
+    score += 50;
+    if (survivors === totalHeroes) score += 25;
+    else score += Math.max(0, survivors * 4);
+    if (state.elapsedSec <= 165) score += 18;
+    else if (state.elapsedSec <= 230) score += 12;
+    else if (state.elapsedSec <= 299) score += 6;
+    score += Math.min(12, state.rescueCount * 4);
+    score += Math.round(avgHpPercent * 0.12);
+  } else {
+    score = Math.round(explorationRate * 0.3) + state.rescueCount * 3;
+  }
+
+  let rank: 'S' | 'A' | 'B' | 'C' = 'C';
+  if (victory) {
+    if (score >= 92 && survivors === totalHeroes) rank = 'S';
+    else if (score >= 76) rank = 'A';
+    else if (score >= 58) rank = 'B';
+    else rank = 'C';
+  }
+
+  let title = '玉座のうっかり指揮官';
+  let titleDesc = '100×100の広大迷宮をドタバタしながら踏破を見届けた王様。';
+
+  if (!victory) {
+    title = '武装を整えて再挑戦王';
+    titleDesc = '魔王の壁は厚かった……次は宝箱や怪しい壁で武装を揃えて挑もう！';
+  } else if (rank === 'S' && state.elapsedSec <= 175) {
+    title = '迷宮踏破の神速名君';
+    titleDesc = '100×100の大迷宮を誰一人欠けず驚異のスピードで制圧！歴史に刻まれる神采配！';
+  } else if (state.rescueCount >= 3 && survivors === totalHeroes) {
+    title = '過保護なレスキュー王';
+    titleDesc = `救出回数${state.rescueCount}回！ピンチに即反応＆仲間同士の助け合いで全員生還！`;
+  } else if (hiddenFoundCount >= 2) {
+    title = '怪しい壁を暴く名探偵王';
+    titleDesc = '怪しい壁から隠し通路を次々開通させ、古代の加護で魔王を圧倒した知略の王！';
+  } else if (rank === 'S') {
+    title = '完璧なる玉座の司令塔';
+    titleDesc = '頼りない6人の隊列・休憩・武装を完全に掌握した理想の王様！';
+  } else if (survivors === totalHeroes) {
+    title = '優しきメンタルケア王';
+    titleDesc = '誰一人見捨てず、励まし合いながら見事に魔王を討伐した！';
+  } else {
+    title = '現場猫系リアルタイム指揮官';
+    titleDesc = '「ヨシ！」と言いながら広大な迷宮の危機を乗り越えた熱血の王。';
+  }
+
+  const mvp = [...state.heroes].sort(
+    (a, b) =>
+      b.stats.damageDealt + b.stats.roomsVisited * 8 + b.stats.hiddenFound * 60 -
+      (a.stats.damageDealt + a.stats.roomsVisited * 8 + a.stats.hiddenFound * 60)
+  )[0];
+
+  const heroBadges: Record<string, string> = {};
+  state.heroes.forEach((h) => {
+    if (h.hp <= 0) heroBadges[h.id] = '💤 奮戦の果てに離脱';
+    else if (h.id === mvp?.id) heroBadges[h.id] = '👑 本日のMVP';
+    else if (h.equips.length >= 3) heroBadges[h.id] = '⚔️ フル武装のエース';
+    else if (h.stats.hiddenFound >= 1) heroBadges[h.id] = '🚪 隠し通路の開拓者';
+    else if (h.stats.trapsTriggered >= 2) heroBadges[h.id] = '💥 トラップ磁石';
+    else if (h.stats.timesRescued >= 2) heroBadges[h.id] = '🆘 SOS常連さん';
+    else if (h.stats.roomsVisited >= 28) heroBadges[h.id] = '🧭 大迷宮の踏破王';
+    else heroBadges[h.id] = '✨ 無事生還';
+  });
+
+  return {
+    victory,
+    rank,
+    clearTimeSec: Math.round(state.elapsedSec),
+    survivors,
+    totalHeroes,
+    avgHpPercent,
+    rescueCount: state.rescueCount,
+    explorationRate,
+    hiddenFoundCount,
+    mappedWallsCount: state.maze.mappedWallsCount,
+    totalEquipsCount: state.heroes.reduce((acc, h) => acc + h.equips.length, 0),
+    title,
+    titleDesc,
+    mvpHeroId: mvp?.id ?? state.heroes[0].id,
+    heroBadges,
+  };
+}
+
+function finishGame(state: GameState, victory: boolean): void {
+  state.phase = 'RESULT';
+  state.result = computeResult(state, victory);
+}
+
+/** 1フレーム分のシミュレーション更新 */
+export function tickGame(prevState: GameState, dtSec: number): GameState {
+  if (prevState.phase === 'LOBBY' || prevState.phase === 'RESULT') {
+    return prevState;
+  }
+
+  const dt = Math.min(dtSec, 0.25);
+  const state: GameState = {
+    ...prevState,
+    maze: { ...prevState.maze },
+    enemies: prevState.enemies.map((e) => ({
+      ...e,
+      position: { ...e.position },
+      homePos: { ...e.homePos },
+      moveTarget: e.moveTarget ? { ...e.moveTarget } : null,
+    })),
+    heroes: prevState.heroes.map((h) => ({
+      ...h,
+      position: { ...h.position },
+      prevPosition: { ...h.prevPosition },
+      moveTarget: h.moveTarget ? { ...h.moveTarget } : null,
+      targetCell: h.targetCell ? { ...h.targetCell } : null,
+      path: [...h.path],
+      items: [...h.items],
+      equips: [...h.equips],
+      checkedWalls: [...h.checkedWalls],
+      stats: { ...h.stats },
+    })),
+    skills: { ...prevState.skills },
+    logs: [...prevState.logs],
+    seenEnemySprites: [...prevState.seenEnemySprites],
+    foundItemKeys: [...prevState.foundItemKeys],
+    bossBattle: prevState.bossBattle
+      ? { ...prevState.bossBattle, visualEvents: [...prevState.bossBattle.visualEvents] }
+      : null,
+  };
+
+  state.elapsedSec += dt;
+
+  if (state.globalAlert && state.elapsedSec >= state.globalAlert.until) state.globalAlert = null;
+  if (state.encounterBanner && state.elapsedSec >= state.encounterBanner.until)
+    state.encounterBanner = null;
+  if (state.itemGetBanner && state.elapsedSec >= state.itemGetBanner.until)
+    state.itemGetBanner = null;
+
+  if (state.phase === 'BOSS_BATTLE') {
+    tickBossBattle(state, dt);
+    return state;
+  }
+
+  if (state.elapsedSec >= state.timeLimitSec) {
+    enterBossBattle(state, null, true);
+    return state;
+  }
+
+  state.stage = getStageFromElapsed(state.elapsedSec);
+  if (state.stage === 'MID' && !state.midStageTriggered) {
+    state.midStageTriggered = true;
+    setAlert(state, '⚠️ 中盤突入！徘徊する魔物たちが凶暴化！', 'OMEN', 5);
+    let upgraded = 0;
+    for (let i = 0; i < state.enemies.length && upgraded < 4; i++) {
+      const e = state.enemies[i];
+      if (e.hp > 0 && !e.isStrong && !e.isMimic && !e.inCombat) {
+        const distBoss = manhattanDist(e.position, state.demonLordPos);
+        const strong = createEnemyForRoom(
+          'STRONG_ENEMY',
+          `mid_${i}`,
+          distBoss,
+          e.position,
+          state.dungeonLevel
+        );
+        if (strong) {
+          state.enemies[i] = strong;
+          upgraded++;
+        }
+      }
+    }
+  }
+  if (state.stage === 'LATE' && !state.lateStageTriggered) {
+    state.lateStageTriggered = true;
+    setAlert(state, '🔥 終盤突入！魔王の魔力上昇＆移動テンポUP！', 'OMEN', 5.5);
+  }
+
+  const tempoMult = state.stage === 'LATE' ? 1.42 : 1.0;
+  const secondTick = Math.floor(state.elapsedSec) !== Math.floor(state.elapsedSec - dt);
+
+  state.skills.rallyCooldown = Math.max(0, state.skills.rallyCooldown - dt);
+  state.skills.rescueCooldown = Math.max(0, state.skills.rescueCooldown - dt);
+  state.skills.encourageCooldown = Math.max(0, state.skills.encourageCooldown - dt);
+
+  if (secondTick) {
+    state.heroes
+      .filter((h) => h.hp > 0 && h.isSos)
+      .forEach((sosH) => dispatchNearbyRescuers(state, sosH));
+  }
+
+  if (state.rallyActive && !state.heroes.some((h) => h.hp > 0 && h.isRallied)) {
+    state.rallyActive = false;
+  }
+
+  // 1. 徘徊する敵キャラクターの移動＆追尾を更新！
+  tickEnemiesMovement(state, dt, tempoMult);
+
+  // 2. 各勇者の思考・移動・休憩・調査を更新
+  for (const hero of state.heroes) {
+    if (hero.hp <= 0) {
+      hero.aiState = 'DEAD';
+      continue;
+    }
+
+    hero.speechCooldown = Math.max(0, hero.speechCooldown - dt);
+    const alliesNear = getAlliesNearby(state, hero.position, 3, hero.id);
+
+    if (hero.poisonTicks > 0 && secondTick) {
+      hero.poisonTicks -= 1;
+      hero.hp = Math.max(1, hero.hp - 5);
+      hero.lastCombatVisual = { actor: 'ENEMY', amount: 5, label: '☠️毒', at: state.elapsedSec };
+    }
+
+    const hasProtector =
+      hero.jobId === 'HERO' ||
+      hero.jobId === 'KNIGHT' ||
+      alliesNear.some((a) => a.jobId === 'HERO' || a.jobId === 'KNIGHT');
+    const hasBard =
+      hero.jobId === 'BARD' ||
+      alliesNear.some((a) => a.jobId === 'BARD');
+    const hasFortune =
+      hero.jobId === 'FORTUNE_TELLER' ||
+      alliesNear.some((a) => a.jobId === 'FORTUNE_TELLER');
+
+    if (hero.omenLevel > 0) {
+      const miasmaDrain = (hero.omenLevel === 2 ? 1.5 : 0.65) * (state.stage === 'LATE' ? 1.25 : 1.0);
+      hero.mental = clamp(hero.mental - miasmaDrain * (hasProtector ? 0.55 : 1) * dt, 0, 100);
+    }
+
+    if (alliesNear.length === 0) {
+      hero.aloneSeconds += dt;
+      if (hero.aloneSeconds > 24) {
+        const aloneDrain = (state.stage === 'EARLY' ? 0.5 : 0.85) * (hasProtector ? 0.65 : 1);
+        hero.mental = clamp(hero.mental - aloneDrain * dt, 0, 100);
+      }
+    } else {
+      hero.aloneSeconds = 0;
+      hero.mental = clamp(hero.mental + 1.8 * dt, 0, 100);
+    }
+
+    if (hasBard) {
+      hero.mental = clamp(hero.mental + 3.2 * dt, 0, 100);
+      hero.bardBuffUntil = Math.max(hero.bardBuffUntil, state.elapsedSec + 1.5);
+    }
+    if (hasFortune) {
+      hero.mental = clamp(hero.mental + 1.4 * dt, 0, 100);
+    }
+
+    // 占い師の自動占断（25秒ごとに魔王の方角を占って羅針盤ヒントを更新！）
+    if (
+      hero.jobId === 'FORTUNE_TELLER' &&
+      secondTick &&
+      Math.floor(state.elapsedSec) > 0 &&
+      Math.floor(state.elapsedSec) % 25 === 0
+    ) {
+      const dir = getDirectionLabel(hero.position, state.demonLordPos);
+      state.compassHint = {
+        directionText: `${dir}の方角（星占）`,
+        fromPos: { ...hero.position },
+        foundAt: state.elapsedSec,
+      };
+      addLog(state, hero.id, 'INSPECT', `🌙 水晶玉が輝きました！魔王の気配は【${dir}】の方角ですわ！`);
+      setAlert(state, `🌙 占い師${hero.name}の星占：魔王は【${dir}】の方角！`, 'GOLD', 4.5);
+    }
+
+    const inAnyActiveCombat = state.enemies.some(
+      (e) => e.hp > 0 && e.inCombat && manhattanDist(hero.position, e.position) <= 3
+    );
+
+    if (hero.jobId === 'PRIEST' && hero.mp > 0 && !inAnyActiveCombat) {
+      const injured = [hero, ...alliesNear].find((a) => a.hp < a.maxHp * 0.72 || a.poisonTicks > 0);
+      if (injured && hero.actionCooldown <= 0) {
+        hero.mp -= 1;
+        const heal = 30;
+        injured.hp = Math.min(injured.maxHp, injured.hp + heal);
+        injured.poisonTicks = 0;
+        injured.mental = clamp(injured.mental + 9, 0, 100);
+        hero.actionCooldown = 3.5;
+        addLog(state, hero.id, 'INFO', `✨ ${injured.name}の傷を癒やした（HP+${heal}）`);
+      }
+    }
+
+    if (hero.mental < 35 && hero.speechCooldown <= 0 && hero.aiState !== 'COMBAT') {
+      addLog(state, hero.id, 'MENTAL_LOW', pickDialogue(hero.jobId, 'MENTAL_LOW'));
+      hero.speechCooldown = 9 + Math.random() * 4;
+    }
+
+    if (hero.trappedUntil > state.elapsedSec) {
+      hero.aiState = 'TRAPPED';
+      continue;
+    } else if (hero.aiState === 'TRAPPED') {
+      hero.aiState = 'EXPLORING';
+      if (hero.isSos && hero.sosReason === '罠で足止め') {
+        hero.isSos = false;
+        hero.sosReason = null;
+      }
+      addLog(state, hero.id, 'INFO', 'ふぅ……なんとか自力で罠から抜け出せた！');
+    }
+
+    if (inAnyActiveCombat && hero.aiState !== 'FLEEING') {
+      continue;
+    }
+
+    // === 強い敵が視界に入ったら遭遇前に逃げる自律回避AI！ ===
+    if (!inAnyActiveCombat && secondTick && tryFleeFromStrongEnemyInSight(state, hero)) {
+      continue;
+    }
+
+    tryAutoUseItems(state, hero, false, null);
+
+    // 休憩による体力回復
+    const wantsAutoRest =
+      hero.command === 'EXPLORE' &&
+      !hero.assistingHeroId &&
+      !hero.isRallied &&
+      hero.hp < hero.maxHp * 0.56 &&
+      hero.restUntil <= state.elapsedSec &&
+      !hero.moveTarget;
+
+    if (wantsAutoRest) {
+      hero.aiState = 'RESTING';
+      hero.restUntil = state.elapsedSec + 6.5;
+      hero.path = [];
+      addLog(state, hero.id, 'INFO', '⛺ 体力が減ってきた…少し休憩して回復しよう！');
+    }
+
+    if (hero.command === 'REST' || (hero.aiState === 'RESTING' && hero.restUntil > state.elapsedSec)) {
+      hero.aiState = 'RESTING';
+      hero.moveTarget = null;
+      hero.moveProgress = 0;
+      hero.path = [];
+      if (secondTick) {
+        const healAmt = Math.max(8, Math.round(hero.maxHp * (alliesNear.length > 0 ? 0.12 : 0.09)));
+        hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
+        hero.poisonTicks = 0;
+        hero.mental = clamp(hero.mental + 6, 0, 100);
+        if (Math.floor(state.elapsedSec) % 2 === 0 && hero.mp < hero.maxMp) hero.mp += 1;
+        hero.lastCombatVisual = { actor: 'HEAL', amount: healAmt, label: '⛺休憩回復', at: state.elapsedSec };
+      }
+      if (hero.hp >= hero.maxHp && (hero.command !== 'REST' || hero.mp >= hero.maxMp)) {
+        hero.aiState = 'EXPLORING';
+        hero.restUntil = 0;
+        if (hero.command === 'REST') hero.command = 'EXPLORE';
+        addLog(state, hero.id, 'INFO', '⛺ すっかり体力が回復した！さあ探索再開だ！');
+      } else if (hero.command !== 'REST' && hero.hp >= hero.maxHp * 0.88) {
+        hero.aiState = 'EXPLORING';
+        hero.restUntil = 0;
+        addLog(state, hero.id, 'INFO', '⛺ よし、体力が回復した！進もう！');
+      }
+      continue;
+    } else if (hero.aiState === 'RESTING') {
+      hero.aiState = 'EXPLORING';
+    }
+
+    // 精査（怪しい壁の調査：調べるのが苦手なキャラはしっかり時間がかかる！）
+    if (hero.command === 'INSPECT') {
+      hero.aiState = 'INSPECTING';
+      hero.moveTarget = null;
+      hero.moveProgress = 0;
+      hero.path = [];
+      const effSpeed = getEffectiveInspectSpeed(hero);
+      const mentalFactor = hero.mental < 35 ? 0.55 : 1.0;
+      const buffFactor =
+        (hero.encourageUntil > state.elapsedSec ? 1.35 : 1.0) *
+        (hero.trait === 'SHOW_OFF' && state.selectedHeroId === hero.id ? 1.15 : 1.0);
+      // 基礎 17%/秒 × 得意不得意(0.31〜2.18) -> 得意職は約3秒、苦手職(戦士等)は約14〜18秒！
+      hero.inspectProgress = Math.min(
+        100,
+        hero.inspectProgress + 17 * effSpeed * mentalFactor * buffFactor * tempoMult * dt
+      );
+
+      if (hero.speechCooldown <= 0) {
+        addLog(
+          state,
+          hero.id,
+          'INSPECT',
+          effSpeed < 0.7
+            ? '🔍 うーん、細かい調査は苦手なんだよなぁ…まだかかりそうだ…'
+            : pickDialogue(hero.jobId, 'INSPECT')
+        );
+        hero.speechCooldown = 6;
+      }
+      if (hero.inspectProgress >= 100) {
+        completeTileInspect(state, hero);
+      }
+      continue;
+    }
+
+    const leader = getSquadLeader(state, hero);
+    const isFollower = leader !== null && leader.id !== hero.id;
+
+    if (hero.assistingHeroId) {
+      const sosTarget = state.heroes.find(
+        (h) => h.id === hero.assistingHeroId && h.hp > 0 && h.isSos
+      );
+      if (!sosTarget) {
+        hero.assistingHeroId = null;
+        hero.aiState = 'EXPLORING';
+        hero.path = [];
+      } else {
+        hero.aiState = 'ASSISTING';
+        if (manhattanDist(hero.position, sosTarget.position) <= 1) {
+          if (sosTarget.trappedUntil > state.elapsedSec) {
+            sosTarget.trappedUntil = 0;
+            sosTarget.aiState = 'EXPLORING';
+            resolveRescue(state, sosTarget, `${hero.name}の駆けつけ救出`);
+            continue;
+          }
+          if (!samePos(hero.position, sosTarget.position)) {
+            hero.path = [{ ...sosTarget.position }];
+          }
+        } else if (hero.path.length === 0) {
+          hero.path = findPathKnownMazeBFS(state.maze, hero.position, sosTarget.position, 2600);
+        }
+      }
+    } else if (hero.command === 'REGROUP' && hero.regroupTargetHeroId) {
+      const ally = state.heroes.find((h) => h.id === hero.regroupTargetHeroId && h.hp > 0);
+      if (!ally || manhattanDist(hero.position, ally.position) <= 1) {
+        hero.command = 'EXPLORE';
+        hero.regroupTargetHeroId = null;
+        hero.aiState = 'EXPLORING';
+        hero.path = [];
+        hero.mental = clamp(hero.mental + 10, 0, 100);
+        if (ally) {
+          const squad = ally.squadId ?? 'G';
+          ally.squadId = squad;
+          hero.squadId = squad;
+          hero.isSquadLeader = false;
+          addLog(state, hero.id, 'INFO', `🤝 ${ally.name}と合流！ここからはチームで一緒に行動だ！`);
+        }
+        continue;
+      }
+      hero.aiState = 'REGROUPING';
+      if (hero.path.length === 0) {
+        hero.path = findPathKnownMazeBFS(state.maze, hero.position, ally.position, 2600);
+      }
+    } else if (hero.command === 'MOVE_TO_CELL' && hero.targetCell) {
+      if (samePos(hero.position, hero.targetCell)) {
+        hero.command = 'EXPLORE';
+        hero.targetCell = null;
+        hero.isRallied = false;
+        hero.aiState = 'EXPLORING';
+        hero.path = [];
+        continue;
+      }
+      hero.aiState = 'REGROUPING';
+      if (hero.path.length === 0) {
+        const goalIdx = tileIdx(hero.targetCell.x, hero.targetCell.y, state.maze.width);
+        if (state.maze.seen[goalIdx] > 0 && !isWalkableTile(state.maze.tiles[goalIdx])) {
+          const adj = getWalkableNeighbors(state.maze, hero.targetCell);
+          if (adj.length > 0) hero.targetCell = adj[0];
+          else {
+            hero.command = 'EXPLORE';
+            hero.targetCell = null;
+            hero.isRallied = false;
+            continue;
+          }
+        }
+        hero.path = findPathKnownMazeBFS(state.maze, hero.position, hero.targetCell, 3800);
+        if (hero.path.length === 0) {
+          hero.command = 'EXPLORE';
+          hero.targetCell = null;
+          hero.isRallied = false;
+        }
+      }
+    } else if (hero.aiState === 'FLEEING' && (hero.moveTarget || hero.path.length > 0)) {
+      // 強敵から逃走中のパスを完了するまで FLEEING 状態を維持
+      hero.aiState = 'FLEEING';
+    } else if (isFollower && leader) {
+      const distToLeader = manhattanDist(hero.position, leader.position);
+      if (leader.aiState === 'RESTING' && distToLeader <= 2 && hero.hp < hero.maxHp) {
+        hero.aiState = 'RESTING';
+        hero.restUntil = Math.max(hero.restUntil, state.elapsedSec + 2);
+        continue;
+      }
+      hero.aiState = 'EXPLORING';
+      if (distToLeader >= 2 && !hero.moveTarget && hero.path.length === 0) {
+        hero.path = findPathKnownMazeBFS(state.maze, hero.position, leader.position, 1800).slice(0, 6);
+      }
+    } else {
+      hero.aiState = 'EXPLORING';
+      if (!hero.moveTarget && hero.path.length === 0) {
+        hero.actionCooldown -= dt * tempoMult;
+        if (hero.actionCooldown <= 0) {
+          if (hero.mental < 35 && Math.random() < 0.52) {
+            hero.aiState = 'LOW_MENTAL_STALL';
+            hero.actionCooldown = 3.0;
+            if (hero.speechCooldown <= 0) {
+              addLog(state, hero.id, 'MENTAL_LOW', pickDialogue(hero.jobId, 'IDLE_STALL'));
+              hero.speechCooldown = 7;
+            }
+            continue;
+          }
+
+          let nearChest: GridPos | null = null;
+          for (let dy = -4; dy <= 4 && !nearChest; dy++) {
+            for (let dx = -4; dx <= 4; dx++) {
+              const nx = hero.position.x + dx;
+              const ny = hero.position.y + dy;
+              if (!inBounds(nx, ny, state.maze.width)) continue;
+              const idx = tileIdx(nx, ny, state.maze.width);
+              if (state.maze.seen[idx] === 0) continue;
+              if (!hasLineOfSight(state.maze.tiles, state.maze.width, hero.position, { x: nx, y: ny })) continue;
+              const ev = getEventAt(state.maze, { x: nx, y: ny });
+              if (ev && ev.type === 'TREASURE' && !ev.cleared) {
+                nearChest = { x: nx, y: ny };
+                break;
+              }
+            }
+          }
+
+          if (nearChest) {
+            hero.path = findPathKnownMazeBFS(state.maze, hero.position, nearChest, 800);
+          } else if (hero.trait === 'DIRECTION_BLIND' && Math.random() < 0.2) {
+            const nbs = getWalkableNeighbors(state.maze, hero.position);
+            if (nbs.length > 0) hero.path = [pickRandom(nbs)];
+          } else {
+            const otherLeadersPos = state.heroes
+              .filter((o) => o.id !== hero.id && o.hp > 0 && (o.squadId === null || o.squadId !== hero.squadId))
+              .map((o) => o.position);
+            const preferNorth = Math.random() < 0.55;
+            hero.path = findNearestUnvisitedPath(state.maze, hero.position, otherLeadersPos, preferNorth);
+          }
+
+          if (hero.path.length === 0) {
+            const nbs = getWalkableNeighbors(state.maze, hero.position);
+            if (nbs.length > 0) hero.path = [pickRandom(nbs)];
+            else hero.actionCooldown = 2;
+          }
+        }
+      }
+    }
+
+    // パスから次の1歩を取り出す（未発見の壁に突き当たったらリルート！）
+    if (!hero.moveTarget && hero.path.length > 0) {
+      const nextStep = hero.path[0];
+      const nextIdx = tileIdx(nextStep.x, nextStep.y, state.maze.width);
+      if (isWalkableTile(state.maze.tiles[nextIdx])) {
+        hero.moveTarget = nextStep;
+        hero.path.shift();
+      } else {
+        if (state.maze.seen[nextIdx] === 0) {
+          state.maze.seen[nextIdx] = SEEN_MAPPED;
+          state.maze.mappedWallsCount += 1;
+          state.maze.renderVersion += 1;
+        }
+        hero.path = [];
+        const goal =
+          hero.command === 'MOVE_TO_CELL' && hero.targetCell
+            ? hero.targetCell
+            : hero.assistingHeroId
+            ? state.heroes.find((h) => h.id === hero.assistingHeroId)?.position ?? null
+            : hero.command === 'REGROUP' && hero.regroupTargetHeroId
+            ? state.heroes.find((h) => h.id === hero.regroupTargetHeroId)?.position ?? null
+            : null;
+        if (goal) {
+          hero.path = findPathKnownMazeBFS(state.maze, hero.position, goal, 3800);
+          if (hero.speechCooldown <= 0) {
+            addLog(state, hero.id, 'INFO', '🧱 おっと壁に阻まれた！別ルートへ切り替えて迂回するぞ！');
+            hero.speechCooldown = 4.5;
+          }
+        }
+      }
+    }
+
+    if (hero.moveTarget) {
+      const mentalSlow = hero.mental < 35 ? 0.72 : 1.0;
+      const assistBoost = hero.aiState === 'ASSISTING' ? 1.32 : 1.0;
+      const fleeBoost = hero.aiState === 'FLEEING' ? 1.28 : 1.0;
+      const encourageSpeedBoost = hero.encourageUntil > state.elapsedSec ? 1.25 : 1.0;
+      const followerBoost = isFollower ? 1.12 : 1.0;
+      const moveRate =
+        0.85 *
+        hero.speed *
+        mentalSlow *
+        assistBoost *
+        fleeBoost *
+        encourageSpeedBoost *
+        followerBoost *
+        tempoMult;
+      hero.moveProgress += moveRate * dt;
+
+      if (hero.moveProgress >= 1) {
+        hero.prevPosition = { ...hero.position };
+        hero.position = { ...hero.moveTarget };
+        hero.moveTarget = null;
+        hero.moveProgress = 0;
+
+        handleEnterTile(state, hero);
+        if (state.phase !== 'EXPLORING') return state;
+
+        if (hero.path.length > 0 && (hero.command === 'MOVE_TO_CELL' || hero.assistingHeroId || hero.command === 'REGROUP')) {
+          const blockedOnPath = hero.path.some((p) => {
+            const idx = tileIdx(p.x, p.y, state.maze.width);
+            return state.maze.seen[idx] > 0 && !isWalkableTile(state.maze.tiles[idx]);
+          });
+          if (blockedOnPath) {
+            const goal =
+              hero.command === 'MOVE_TO_CELL' && hero.targetCell
+                ? hero.targetCell
+                : hero.assistingHeroId
+                ? state.heroes.find((h) => h.id === hero.assistingHeroId)?.position ?? null
+                : hero.command === 'REGROUP' && hero.regroupTargetHeroId
+                ? state.heroes.find((h) => h.id === hero.regroupTargetHeroId)?.position ?? null
+                : null;
+            if (goal) {
+              hero.path = findPathKnownMazeBFS(state.maze, hero.position, goal, 3800);
+              if (hero.speechCooldown <= 0) {
+                addLog(state, hero.id, 'INFO', '🧱 先に壁を発見！ルートを切り替えて回り込むぞ！');
+                hero.speechCooldown = 5;
+              }
+            }
+          }
+        }
+
+        const openWays = getWalkableNeighbors(state.maze, hero.position).length;
+        hero.actionCooldown = openWays >= 3 ? 0.45 : 0.1;
+
+        if (hero.speechCooldown <= 0 && hero.aiState === 'EXPLORING' && Math.random() < 0.14) {
+          addLog(state, hero.id, 'INFO', pickDialogue(hero.jobId, 'EXPLORE'));
+          hero.speechCooldown = 8.5;
+        }
+      }
+    }
+  }
+
+  // 3. 全生存敵の複数人共闘ティック
+  for (const enemy of state.enemies) {
+    if (enemy.hp > 0) {
+      tickCombatForEnemy(state, enemy, dt, tempoMult);
+    }
+  }
+
+  if (state.heroes.every((h) => h.hp <= 0)) {
+    finishGame(state, false);
+  }
+
+  return state;
+}
+
+// =========================================================================
+// 王様の探索中コマンド群（魔王戦は完全オートのため EXPLORING 専用）
+// =========================================================================
+
+export function setPartyFormation(prevState: GameState, mode: FormationMode): GameState {
+  if (prevState.phase !== 'EXPLORING') return prevState;
+  const state: GameState = {
+    ...prevState,
+    formationMode: mode,
+    heroes: prevState.heroes.map((h) => ({ ...h, path: [...h.path] })),
+    logs: [...prevState.logs],
+    regroupSelecting: false,
+  };
+  applyFormationToHeroes(state.heroes, mode);
+  state.heroes.forEach((h) => {
+    if (h.hp > 0 && h.command !== 'INSPECT' && h.command !== 'REST') h.path = [];
+  });
+  const label =
+    mode === 'SOLO'
+      ? '👤 単独散開（6人バラバラ）'
+      : mode === 'DUOS'
+      ? '👥 二人組×3班（A/B/C班）'
+      : '👥 三人組×2班（A/B班）';
+  setAlert(state, `隊列変更！${label}で行動します！`, 'INFO', 3.5);
+  return state;
+}
+
+export function issueBasicCommand(
+  prevState: GameState,
+  heroId: string,
+  command: HeroCommand,
+  regroupTargetHeroId?: string
+): GameState {
+  if (prevState.phase !== 'EXPLORING') return prevState;
+  const state: GameState = {
+    ...prevState,
+    heroes: prevState.heroes.map((h) => ({ ...h, path: [...h.path] })),
+    logs: [...prevState.logs],
+    regroupSelecting: false,
+  };
+
+  const hero = state.heroes.find((h) => h.id === heroId);
+  if (!hero || hero.hp <= 0) return state;
+
+  hero.command = command;
+  hero.assistingHeroId = null;
+  hero.isRallied = false;
+
+  if (command === 'EXPLORE') {
+    hero.regroupTargetHeroId = null;
+    hero.targetCell = null;
+    hero.inspectProgress = 0;
+    hero.restUntil = 0;
+    hero.path = [];
+    addLog(state, hero.id, 'INFO', `🚩 探索了解！${pickDialogue(hero.jobId, 'EXPLORE')}`);
+  } else if (command === 'INSPECT') {
+    hero.regroupTargetHeroId = null;
+    hero.targetCell = null;
+    hero.moveTarget = null;
+    hero.moveProgress = 0;
+    hero.path = [];
+    hero.inspectProgress = 0;
+    addLog(state, hero.id, 'INSPECT', `🔍 ${pickDialogue(hero.jobId, 'INSPECT')}`);
+  } else if (command === 'REST') {
+    hero.regroupTargetHeroId = null;
+    hero.targetCell = null;
+    hero.moveTarget = null;
+    hero.moveProgress = 0;
+    hero.path = [];
+    hero.aiState = 'RESTING';
+    hero.restUntil = state.elapsedSec + 12;
+    addLog(state, hero.id, 'INFO', '⛺ 承知しました王様！ここで休憩して体力を回復します！');
+  } else if (command === 'REGROUP' && regroupTargetHeroId) {
+    const ally = state.heroes.find((h) => h.id === regroupTargetHeroId && h.hp > 0);
+    if (!ally || ally.id === hero.id) return state;
+    hero.regroupTargetHeroId = ally.id;
+    hero.targetCell = null;
+    hero.moveTarget = null;
+    hero.moveProgress = 0;
+    hero.path = findPathKnownMazeBFS(state.maze, hero.position, ally.position, 3200);
+    addLog(state, hero.id, 'INFO', `🤝 ${ally.name}の元へ急ぎます！${pickDialogue(hero.jobId, 'REGROUP')}`);
+  }
+
+  return state;
+}
+
+export function issueMapTapMove(prevState: GameState, rawTarget: GridPos): GameState {
+  if (prevState.phase !== 'EXPLORING') return prevState;
+  if (!inBounds(rawTarget.x, rawTarget.y, prevState.maze.width)) return prevState;
+
+  const state: GameState = {
+    ...prevState,
+    heroes: prevState.heroes.map((h) => ({ ...h, path: [...h.path] })),
+    logs: [...prevState.logs],
+    mapOverlayOpen: false,
+  };
+
+  const targetIdx = tileIdx(rawTarget.x, rawTarget.y, state.maze.width);
+  const targetSeen = state.maze.seen[targetIdx] > 0;
+  const tappedTile = state.maze.tiles[targetIdx];
+  const tappedKnownSuspicious =
+    tappedTile === TILE_SUSPICIOUS_WALL &&
+    (state.maze.suspiciousSpotted[targetIdx] === 1 || state.debugMode);
+
+  let dest: GridPos | null = { ...rawTarget };
+  if (targetSeen && !isWalkableTile(tappedTile)) {
+    const adj = getWalkableNeighbors(state.maze, rawTarget);
+    dest = adj[0] ?? null;
+  }
+  if (!dest) return state;
+
+  const alive = state.heroes.filter((h) => h.hp > 0 && h.trappedUntil <= state.elapsedSec);
+  if (alive.length === 0) return state;
+
+  let chosen: Hero | undefined;
+  if (state.mapAssignMode === 'SELECTED') {
+    chosen = alive.find((h) => h.id === state.selectedHeroId) ?? alive[0];
+  } else {
+    chosen = [...alive].sort((a, b) => {
+      const aScore = manhattanDist(a.position, dest!) + (a.aiState === 'COMBAT' ? 10 : 0);
+      const bScore = manhattanDist(b.position, dest!) + (b.aiState === 'COMBAT' ? 10 : 0);
+      return aScore - bScore;
+    })[0];
+  }
+  if (!chosen) return state;
+
+  if (tappedKnownSuspicious && manhattanDist(chosen.position, rawTarget) <= 1) {
+    return issueBasicCommand(state, chosen.id, 'INSPECT');
+  }
+
+  const movers =
+    chosen.squadId && chosen.isSquadLeader
+      ? state.heroes.filter(
+          (h) => h.hp > 0 && h.squadId === chosen!.squadId && h.trappedUntil <= state.elapsedSec
+        )
+      : [chosen];
+
+  movers.forEach((m) => {
+    m.command = 'MOVE_TO_CELL';
+    m.targetCell = { ...dest! };
+    m.regroupTargetHeroId = null;
+    m.assistingHeroId = null;
+    m.isRallied = false;
+    m.moveTarget = null;
+    m.moveProgress = 0;
+    m.path = findPathKnownMazeBFS(state.maze, m.position, dest!, 4200);
+  });
+  state.selectedHeroId = chosen.id;
+
+  const squadMsg = movers.length >= 2 ? `（${chosen.squadId}班 ${movers.length}名）` : '';
+  addLog(
+    state,
+    chosen.id,
+    'INFO',
+    tappedKnownSuspicious
+      ? `🚪 怪しい壁(${rawTarget.x},${rawTarget.y})へ向かいます！${squadMsg}`
+      : `🗺️ 最短ルートで地点(${dest.x},${dest.y})へ向かいます！${squadMsg}`
+  );
+  setAlert(state, `🚩 ${chosen.name}${squadMsg}に地点(${dest.x},${dest.y})へ最短移動を指示！`, 'INFO', 3);
+  return state;
+}
+
+export function castKingRally(prevState: GameState): GameState {
+  if (prevState.phase !== 'EXPLORING' || prevState.skills.rallyCooldown > 0) return prevState;
+
+  const state: GameState = {
+    ...prevState,
+    heroes: prevState.heroes.map((h) => ({ ...h, path: [...h.path] })),
+    skills: { ...prevState.skills, rallyCooldown: prevState.skills.rallyMaxCooldown },
+    logs: [...prevState.logs],
+    regroupSelecting: false,
+    rallyActive: true,
+  };
+
+  const anchor = state.heroes.find((h) => h.id === state.selectedHeroId) ?? state.heroes[0];
+  if (!anchor) return state;
+
+  state.heroes.forEach((h) => {
+    if (h.hp > 0 && h.id !== anchor.id && h.trappedUntil <= state.elapsedSec) {
+      h.command = 'MOVE_TO_CELL';
+      h.targetCell = { ...anchor.position };
+      h.regroupTargetHeroId = null;
+      h.assistingHeroId = null;
+      h.isRallied = true;
+      h.moveTarget = null;
+      h.moveProgress = 0;
+      h.path = findPathKnownMazeBFS(state.maze, h.position, anchor.position, 3600);
+      h.aiState = 'REGROUPING';
+      addLog(state, h.id, 'INFO', `📣 全員集合！${anchor.name}の元へ急行します！`);
+    }
+  });
+
+  setAlert(state, `📣 全員集合発令！${anchor.name}の元へ集結中（キャンセル可）`, 'GOLD', 4.5);
+  return state;
+}
+
+export function cancelKingRally(prevState: GameState): GameState {
+  if (!prevState.rallyActive) return prevState;
+  const state: GameState = {
+    ...prevState,
+    rallyActive: false,
+    heroes: prevState.heroes.map((h) => {
+      if (!h.isRallied) return { ...h, path: [...h.path] };
+      return {
+        ...h,
+        isRallied: false,
+        command: 'EXPLORE',
+        targetCell: null,
+        path: [],
+        aiState: h.hp > 0 ? 'EXPLORING' : 'DEAD',
+      };
+    }),
+    logs: [...prevState.logs],
+  };
+
+  state.heroes.forEach((h) => {
+    if (h.hp > 0) addLog(state, h.id, 'INFO', '✖ 全員集合解除了解！元の探索に戻ります！');
+  });
+  setAlert(state, '✖ 全員集合をキャンセルしました！各自探索を再開！', 'INFO', 3.5);
+  return state;
+}
+
+export function castKingRescue(prevState: GameState): GameState {
+  if (
+    prevState.phase !== 'EXPLORING' ||
+    prevState.skills.rescueCooldown > 0 ||
+    prevState.skills.rescueCharges <= 0
+  ) {
+    return prevState;
+  }
+
+  const state: GameState = {
+    ...prevState,
+    heroes: prevState.heroes.map((h) => ({ ...h, path: [...h.path] })),
+    skills: {
+      ...prevState.skills,
+      rescueCooldown: prevState.skills.rescueMaxCooldown,
+      rescueCharges: prevState.skills.rescueCharges - 1,
+    },
+    logs: [...prevState.logs],
+    regroupSelecting: false,
+  };
+
+  let target = state.heroes.find((h) => h.id === state.selectedHeroId && h.hp > 0);
+  if (!target) {
+    target = [...state.heroes]
+      .filter((h) => h.hp > 0)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+  }
+  if (!target) return state;
+
+  const heal = Math.round(target.maxHp * 0.54);
+  target.hp = Math.min(target.maxHp, target.hp + heal);
+  target.poisonTicks = 0;
+  target.trappedUntil = 0;
+  target.shieldUntil = state.elapsedSec + 5;
+  target.mental = clamp(target.mental + 25, 0, 100);
+
+  const nearEnemy = state.enemies.find(
+    (e) => e.hp > 0 && manhattanDist(target!.position, e.position) <= 2
+  );
+  if (nearEnemy || target.isSos) {
+    const escapePath = findPathKnownMazeBFS(state.maze, target.position, state.startPos, 200);
+    const dest = escapePath[Math.min(3, escapePath.length - 1)] ?? getWalkableNeighbors(state.maze, target.position)[0];
+    if (dest) {
+      target.prevPosition = { ...target.position };
+      target.position = { ...dest };
+      target.moveTarget = null;
+      target.moveProgress = 0;
+      target.path = [];
+      target.aiState = 'EXPLORING';
+      target.command = 'EXPLORE';
+      revealAroundHero(state, target);
+    }
+  }
+  if (target.isSos) {
+    resolveRescue(state, target, '王様の緊急救出');
+  } else {
+    addLog(state, target.id, 'INFO', `✨ 王様の「救う」！HP+${heal}＆緊急退避成功！`);
+    setAlert(state, `✨ ${target.name}を救出＆回復！（HP+${heal}）`, 'GOLD', 4);
+  }
+
+  return state;
+}
+
+export function castKingEncourage(prevState: GameState): GameState {
+  if (prevState.phase !== 'EXPLORING' || prevState.skills.encourageCooldown > 0) return prevState;
+
+  const state: GameState = {
+    ...prevState,
+    maze: { ...prevState.maze },
+    heroes: prevState.heroes.map((h) => ({ ...h, path: [...h.path] })),
+    skills: { ...prevState.skills, encourageCooldown: prevState.skills.encourageMaxCooldown },
+    logs: [...prevState.logs],
+    regroupSelecting: false,
+  };
+
+  const target =
+    state.heroes.find((h) => h.id === state.selectedHeroId && h.hp > 0) ??
+    state.heroes.find((h) => h.hp > 0);
+  if (!target) return state;
+
+  const recipients = state.heroes.filter(
+    (h) => h.hp > 0 && manhattanDist(h.position, target.position) <= 4
+  );
+  recipients.forEach((h) => {
+    h.mental = clamp(h.mental + 48, 0, 100);
+    h.encourageUntil = state.elapsedSec + 18;
+    if (h.aiState === 'LOW_MENTAL_STALL') h.aiState = 'EXPLORING';
+    addLog(
+      state,
+      h.id,
+      'INFO',
+      `🔥 ${pickDialogue(h.jobId, 'ENCOURAGED')}（18秒間 攻防+35%・速度+25%！）`
+    );
+  });
+
+  const { maze } = state;
+  let suspiciousCount = 0;
+  for (let dy = -6; dy <= 6; dy++) {
+    for (let dx = -6; dx <= 6; dx++) {
+      const nx = target.position.x + dx;
+      const ny = target.position.y + dy;
+      if (!inBounds(nx, ny, maze.width)) continue;
+      if (!hasLineOfSight(maze.tiles, maze.width, target.position, { x: nx, y: ny })) continue;
+      const idx = tileIdx(nx, ny, maze.width);
+      maze.scanUntil[idx] = state.elapsedSec + 18;
+      if (maze.tiles[idx] === TILE_SUSPICIOUS_WALL) {
+        maze.seen[idx] = SEEN_MAPPED;
+        maze.suspiciousSpotted[idx] = 1;
+        suspiciousCount += 1;
+      }
+    }
+  }
+  maze.renderVersion += 1;
+
+  setAlert(
+    state,
+    suspiciousCount > 0
+      ? `🔥 ${target.name}たちを鼓舞！18秒間 全ステ大幅強化(攻防+35%/速+25%)＆怪しい壁${suspiciousCount}箇所発見！`
+      : `🔥 ${target.name}たちを鼓舞！18秒間 攻撃・防御+35%＆移動・攻撃速度UP！`,
+    'GOLD',
+    5
+  );
+  return state;
+}

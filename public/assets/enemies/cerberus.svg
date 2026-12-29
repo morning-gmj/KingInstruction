@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+
+  <defs>
+    <radialGradient id="chibiShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#291518" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#291518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cBlade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="cDarkMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#94a3b8"/><stop offset="45%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="cGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="cCrimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171"/><stop offset="50%" stop-color="#dc2626"/><stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="cPurple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d8b4fe"/><stop offset="48%" stop-color="#9333ea"/><stop offset="100%" stop-color="#4c1d95"/>
+    </linearGradient>
+    <linearGradient id="cFlame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ea580c"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#fef9c3"/>
+    </linearGradient>
+    <linearGradient id="cBone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="65%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="cLeather" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b45309"/><stop offset="60%" stop-color="#78350f"/><stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+  </defs>
+
+
+  <ellipse cx="128" cy="226" rx="68" ry="13" fill="url(#chibiShadow)"/>
+  <g stroke="#3b2320" stroke-linejoin="round" stroke-linecap="round">
+
+  <path d="M46 128 L72 78 L104 96 L128 52 L152 96 L184 78 L210 128 L186 152 L70 152 Z" fill="url(#cFlame)" stroke-width="3.4"/>
+  <path d="M74 134 L182 134 L192 214 L168 216 L158 176 L98 176 L88 216 L64 214 Z" fill="#27272a" stroke-width="3.8"/>
+  <path d="M84 128 Q128 146 172 128 L168 142 Q128 158 88 142 Z" fill="url(#cGold)" stroke-width="3"/>
+  <!-- Left & Right mini heads -->
+  <circle cx="64" cy="102" r="28" fill="#3f3f46" stroke-width="3.6"/>
+  <circle cx="56" cy="98" r="5" fill="#f97316" stroke="#3b2320" stroke-width="2"/>
+  <circle cx="192" cy="102" r="28" fill="#3f3f46" stroke-width="3.6"/>
+  <circle cx="186" cy="98" r="5" fill="#f97316" stroke="#3b2320" stroke-width="2"/>
+  <!-- Center cute-fierce chibi head -->
+  <polygon points="98,58 88,28 116,52" fill="#27272a" stroke-width="3.4"/>
+  <polygon points="158,58 168,28 140,52" fill="#27272a" stroke-width="3.4"/>
+  <path d="M90 68 C98 44 158 44 166 68 C172 90 166 116 148 126 C132 134 104 130 92 114 Z" fill="#3f3f46" stroke-width="3.8"/>
+  
+    <ellipse cx="110" cy="94" rx="9.5" ry="11" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="140" cy="94" rx="10.5" ry="11.5" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="109" cy="95" rx="6.5" ry="8" fill="#f97316"/>
+    <ellipse cx="139" cy="95" rx="7.2" ry="8.5" fill="#f97316"/>
+    <ellipse cx="109" cy="98" rx="4.5" ry="3" fill="#fef08a" opacity="0.75"/>
+    <ellipse cx="139" cy="98" rx="5" ry="3.2" fill="#fef08a" opacity="0.75"/>
+    <circle cx="109" cy="94" r="3" fill="#231214"/>
+    <circle cx="139" cy="94" r="3.4" fill="#231214"/>
+    <circle cx="112" cy="90" r="2.8" fill="#ffffff"/>
+    <circle cx="142" cy="90" r="3.2" fill="#ffffff"/>
+    <path d="M100 82 L119 87 M150 82 L131 87" stroke="#3b2320" stroke-width="3.5" stroke-linecap="round"/>
+    
+  <path d="M110 114 Q125 124 140 114 Z" fill="#7f1d1d" stroke-width="2.4"/>
+
+  </g>
+</svg>

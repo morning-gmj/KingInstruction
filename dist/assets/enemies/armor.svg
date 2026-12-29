@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+
+  <defs>
+    <radialGradient id="chibiShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#291518" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#291518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cBlade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="cDarkMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#94a3b8"/><stop offset="45%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="cGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="cCrimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171"/><stop offset="50%" stop-color="#dc2626"/><stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="cPurple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d8b4fe"/><stop offset="48%" stop-color="#9333ea"/><stop offset="100%" stop-color="#4c1d95"/>
+    </linearGradient>
+    <linearGradient id="cFlame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ea580c"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#fef9c3"/>
+    </linearGradient>
+    <linearGradient id="cBone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="65%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="cLeather" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b45309"/><stop offset="60%" stop-color="#78350f"/><stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+  </defs>
+
+
+    <defs>
+      <radialGradient id="sk_armor" cx="42%" cy="40%" r="60%">
+        <stop offset="0%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#64748b"/>
+      </radialGradient>
+      <linearGradient id="ar_armor" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#334155"/>
+      </linearGradient>
+    </defs>
+  <ellipse cx="128" cy="226" rx="68" ry="13" fill="url(#chibiShadow)"/>
+  <g stroke="#3b2320" stroke-linejoin="round" stroke-linecap="round">
+
+    
+    <path d="M150 134 C186 142 212 168 214 202 C196 192 178 196 158 188 L136 172 Z" fill="url(#cCrimson)" stroke-width="3.6"/>
+    <!-- Chibi stepping legs & boots (facing 3/4 left) -->
+    <path d="M114 176 L100 206 L116 212 L128 182 Z" fill="#334155" stroke-width="3.4"/>
+    <path d="M142 176 L156 206 L140 212 L128 182 Z" fill="#334155" stroke-width="3.4"/>
+    <path d="M94 198 L120 202 L116 224 L88 222 Z" fill="#334155" stroke-width="3.4"/>
+    <path d="M136 200 L162 198 L166 222 L138 224 Z" fill="#334155" stroke-width="3.4"/>
+    <!-- Chibi armored torso -->
+    <path d="M104 132 L156 132 L162 184 L128 190 L98 184 Z" fill="url(#ar_armor)" stroke-width="3.8"/>
+    <path d="M108 136 L128 154 L152 136" fill="none" stroke="#facc15" stroke-width="3.4"/>
+    <rect x="102" y="160" width="56" height="10" rx="3" fill="#5c2d0e" stroke-width="2.8"/>
+    <rect x="122" y="158" width="12" height="14" rx="2" fill="url(#cGold)" stroke-width="2.2"/>
+    <!-- Back arm -->
+    <path d="M154 140 L176 164 L164 174 L144 154 Z" fill="url(#ar_armor)" stroke-width="3.4"/>
+    <circle cx="172" cy="170" r="8" fill="url(#sk_armor)" stroke-width="3"/>
+    <!-- Front arm + weapon (left side) -->
+    <path d="M114 140 L88 156 L96 168 L120 154 Z" fill="url(#ar_armor)" stroke-width="3.4"/>
+    <circle cx="92" cy="160" r="8" fill="url(#sk_armor)" stroke-width="3"/>
+    <line x1="86" y1="210" x2="54" y2="42" stroke="#475569" stroke-width="7"/><path d="M56 58 C24 52 20 92 42 108 C52 96 58 84 62 76 Z" fill="url(#cBlade)" stroke-width="3.4"/>
+    <!-- Big Cute-Fierce Chibi Head (3/4 left) -->
+    <path d="M92 66 C98 40 160 40 166 68 C172 90 166 116 150 126 C132 134 104 130 92 114 C86 102 86 82 92 66 Z" fill="url(#sk_armor)" stroke-width="3.8"/>
+    
+    <ellipse cx="108" cy="95" rx="9.5" ry="11" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="138" cy="95" rx="10.5" ry="11.5" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="107" cy="96" rx="6.5" ry="8" fill="#ef4444"/>
+    <ellipse cx="137" cy="96" rx="7.2" ry="8.5" fill="#ef4444"/>
+    <ellipse cx="107" cy="99" rx="4.5" ry="3" fill="#fca5a5" opacity="0.75"/>
+    <ellipse cx="137" cy="99" rx="5" ry="3.2" fill="#fca5a5" opacity="0.75"/>
+    <circle cx="107" cy="95" r="3" fill="#231214"/>
+    <circle cx="137" cy="95" r="3.4" fill="#231214"/>
+    <circle cx="110" cy="91" r="2.8" fill="#ffffff"/>
+    <circle cx="140" cy="91" r="3.2" fill="#ffffff"/>
+    <path d="M98 83 L117 88 M148 83 L129 88" stroke="#3b2320" stroke-width="3.5" stroke-linecap="round"/>
+    
+    
+    
+      <path d="M88 64 Q128 32 168 64 L164 118 L128 130 L92 118 Z" fill="url(#cDarkMetal)" stroke-width="3.8"/>
+      <rect x="98" y="84" width="52" height="16" rx="4" fill="#18181b" stroke-width="2.8"/>
+      <circle cx="112" cy="92" r="5" fill="#ef4444" stroke="none"/>
+      <circle cx="136" cy="92" r="5" fill="#ef4444" stroke="none"/>
+      <path d="M128 36 C144 12 174 20 168 42 C152 38 138 42 128 44 Z" fill="url(#cCrimson)" stroke-width="3"/>
+    
+    
+  </g>
+</svg>

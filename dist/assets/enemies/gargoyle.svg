@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+
+  <defs>
+    <radialGradient id="chibiShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#291518" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#291518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cBlade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="cDarkMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#94a3b8"/><stop offset="45%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="cGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="cCrimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171"/><stop offset="50%" stop-color="#dc2626"/><stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="cPurple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d8b4fe"/><stop offset="48%" stop-color="#9333ea"/><stop offset="100%" stop-color="#4c1d95"/>
+    </linearGradient>
+    <linearGradient id="cFlame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ea580c"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#fef9c3"/>
+    </linearGradient>
+    <linearGradient id="cBone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="65%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="cLeather" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b45309"/><stop offset="60%" stop-color="#78350f"/><stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+  </defs>
+
+
+  <ellipse cx="128" cy="226" rx="68" ry="13" fill="url(#chibiShadow)"/>
+  <g stroke="#3b2320" stroke-linejoin="round" stroke-linecap="round">
+
+  <!-- Chibi bat wings -->
+  <path d="M104 122 L28 66 L36 120 L62 114 L56 150 L98 140 Z" fill="#475569" stroke-width="3.6"/>
+  <path d="M152 122 L228 66 L220 120 L194 114 L200 150 L158 140 Z" fill="#475569" stroke-width="3.6"/>
+  <!-- Chunky stone body & legs -->
+  <path d="M106 176 L92 214 L116 218 L124 182 Z" fill="url(#cDarkMetal)" stroke-width="3.6"/>
+  <path d="M150 176 L164 214 L140 218 L132 182 Z" fill="url(#cDarkMetal)" stroke-width="3.6"/>
+  <path d="M96 122 L160 122 L154 182 L128 190 L102 182 Z" fill="url(#cDarkMetal)" stroke-width="3.8"/>
+  <!-- Cute-fierce horned stone chibi head -->
+  <path d="M96 58 C74 42 74 20 88 24 C90 36 98 44 108 50 Z" fill="#cbd5e1" stroke-width="3.2"/>
+  <path d="M160 58 C182 42 182 20 168 24 C166 36 158 44 148 50 Z" fill="#cbd5e1" stroke-width="3.2"/>
+  <path d="M90 66 C98 42 158 42 166 68 C172 90 166 116 148 124 C132 132 104 128 92 114 C86 102 86 82 90 66 Z" fill="#64748b" stroke-width="3.8"/>
+  
+    <ellipse cx="108" cy="94" rx="9.5" ry="11" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="138" cy="94" rx="10.5" ry="11.5" fill="#ffffff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="107" cy="95" rx="6.5" ry="8" fill="#dc2626"/>
+    <ellipse cx="137" cy="95" rx="7.2" ry="8.5" fill="#dc2626"/>
+    <ellipse cx="107" cy="98" rx="4.5" ry="3" fill="#fca5a5" opacity="0.75"/>
+    <ellipse cx="137" cy="98" rx="5" ry="3.2" fill="#fca5a5" opacity="0.75"/>
+    <circle cx="107" cy="94" r="3" fill="#231214"/>
+    <circle cx="137" cy="94" r="3.4" fill="#231214"/>
+    <circle cx="110" cy="90" r="2.8" fill="#ffffff"/>
+    <circle cx="140" cy="90" r="3.2" fill="#ffffff"/>
+    <path d="M98 82 L117 87 M148 82 L129 87" stroke="#3b2320" stroke-width="3.5" stroke-linecap="round"/>
+    
+  <path d="M108 112 Q124 122 138 112 Z" fill="#3b0712" stroke-width="2.4"/>
+  <polygon points="112,112 116,119 120,112" fill="#fff" stroke-width="1.5"/>
+  <polygon points="128,112 132,119 136,112" fill="#fff" stroke-width="1.5"/>
+
+  </g>
+</svg>
