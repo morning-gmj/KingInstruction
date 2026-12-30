@@ -41,7 +41,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const aliveCount = state.heroes.filter((h) => h.hp > 0).length;
   const totalCount = state.heroes.length;
   const demonPower = Math.round(state.demonLordPower);
-  const isDemonDanger = demonPower >= 175;
+  const isFinalOverdrive = state.demonLordAwakening >= 5;
+  const isDemonDanger = isFinalOverdrive || demonPower >= 175;
   const awakeIdx = Math.min(4, Math.max(0, state.demonLordAwakening - 1));
   const awakeRoman = ['I', 'II', 'III', 'IV', 'V'][awakeIdx];
   const awakeFormName = DEMON_LORD_FORM_NAMES[awakeIdx];
@@ -124,14 +125,20 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        {/* 魔王の強さ＆見た目進化メーター（時間経過でどんどん強化＆外見も進化！） */}
+        {/* 魔王の強さ＆見た目進化メーター（時間経過でどんどん強化＆外見も進化！最終形態は暴走加速！） */}
         <div
           className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-lg border min-w-[122px] ${
-            isDemonDanger
+            isFinalOverdrive
+              ? 'bg-red-950/85 border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.65)] animate-pulse'
+              : isDemonDanger
               ? 'bg-red-950/55 border-rose-500/80 animate-pulse'
               : 'bg-purple-950/45 border-purple-500/50'
           }`}
-          title={`現在: 第${awakeRoman}形態【${awakeFormName}】— 強くなるほど人間離れした姿へ変化します！`}
+          title={
+            isFinalOverdrive
+              ? `⚠️ 最終形態【${awakeFormName}】暴走中！毎秒急激に戦力が跳ね上がっています！`
+              : `現在: 第${awakeRoman}形態【${awakeFormName}】— 強くなるほど人間離れした姿へ変化します！`
+          }
         >
           <div className="relative w-7 h-7 rounded-md bg-black/70 border border-purple-400/70 flex items-center justify-center shrink-0 overflow-hidden">
             <img
@@ -142,8 +149,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
           <div className="flex flex-col justify-center flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1 text-[8.5px] leading-none font-black">
-              <span className="text-purple-200">😈魔王{awakeRoman}</span>
-              <span className={isDemonDanger ? 'text-rose-300 tabular-nums' : 'text-amber-300 tabular-nums'}>
+              <span className={isFinalOverdrive ? 'text-red-300' : 'text-purple-200'}>
+                {isFinalOverdrive ? '👁️暴走V' : `😈魔王${awakeRoman}`}
+              </span>
+              <span
+                className={
+                  isFinalOverdrive
+                    ? 'text-red-200 tabular-nums'
+                    : isDemonDanger
+                    ? 'text-rose-300 tabular-nums'
+                    : 'text-amber-300 tabular-nums'
+                }
+              >
                 {demonPower}%
               </span>
             </div>

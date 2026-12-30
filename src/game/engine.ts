@@ -228,6 +228,38 @@ function recordFoundItem(state: GameState, spriteKey: string): void {
 }
 
 /**
+ * 魔王の現在ステータスを計算（評価関数と実戦の両方で完全一致させる）
+ * 最終形態（第V形態・戦力260%超過）突入後は暴走補正がかかり、放置するほど討伐不能へ急加速！
+ */
+function computeDemonLordCombatStats(
+  mapPattern: MapPattern,
+  dungeonLevel: number,
+  demonLordPower: number
+): { bossMaxHp: number; bossAtk: number; bossDef: number } {
+  const isNormal = mapPattern === 'NORMAL';
+  const lvCurve = Math.pow((Math.max(1, dungeonLevel) - 1) / 9, 1.35);
+  const lvScale = isNormal ? 0.6 + 2.6 * lvCurve : 0.92 + 4.88 * lvCurve;
+  const powerScale = Math.max(1.0, demonLordPower / 100);
+  const finalExcess = Math.max(0, powerScale - 2.6);
+  const finalHpSurge = finalExcess > 0 ? 1 + finalExcess * 0.18 : 1.0;
+  const finalStatSurge = finalExcess > 0 ? 1 + finalExcess * 0.38 : 1.0;
+
+  const bossMaxHp = Math.round((isNormal ? 1760 : 2100) * lvScale * powerScale * finalHpSurge);
+  const bossAtk = Math.round(
+    (isNormal ? 36 + 32 * lvCurve : 52 + 58 * lvCurve) *
+      lvScale *
+      Math.pow(powerScale, isNormal ? 0.56 : 0.66) *
+      finalStatSurge
+  );
+  const bossDef = Math.round(
+    (isNormal ? 7 + 19 * lvCurve : 12 + 34 * lvCurve) *
+      Math.pow(powerScale, 0.38) *
+      finalStatSurge
+  );
+  return { bossMaxHp, bossAtk, bossDef };
+}
+
+/**
  * 現在のパーティ戦力（Lv・武装・生存数・職業相性・加護）と現在の魔王の強さを比較し、
  * 「今のままで魔王に勝てそうか？」をリアルタイム評価する！
  */
@@ -240,18 +272,10 @@ export function evaluatePartyVsDemonLord(state: {
   bossAssessment?: DemonLordAssessment;
 }): DemonLordAssessment {
   const alive = state.heroes.filter((h) => h.hp > 0);
-  const isNormal = state.mapPattern === 'NORMAL';
-  const lvCurve = Math.pow((Math.max(1, state.dungeonLevel) - 1) / 9, 1.35);
-  const lvScale = isNormal ? 0.6 + 2.6 * lvCurve : 0.92 + 4.88 * lvCurve;
-  const powerScale = Math.max(1.0, state.demonLordPower / 100);
-  const bossMaxHp = Math.round((isNormal ? 1760 : 2100) * lvScale * powerScale);
-  const bossAtk = Math.round(
-    (isNormal ? 36 + 32 * lvCurve : 52 + 58 * lvCurve) *
-      lvScale *
-      Math.pow(powerScale, isNormal ? 0.56 : 0.66)
-  );
-  const bossDef = Math.round(
-    (isNormal ? 7 + 19 * lvCurve : 12 + 34 * lvCurve) * Math.pow(powerScale, 0.38)
+  const { bossMaxHp, bossAtk, bossDef } = computeDemonLordCombatStats(
+    state.mapPattern,
+    state.dungeonLevel,
+    state.demonLordPower
   );
 
   const blessingMult = 1 + state.ancientBlessingStacks * 0.1;
@@ -286,8 +310,11 @@ export function evaluatePartyVsDemonLord(state: {
   const ratio = Number((timePartySurvives / Math.max(1, timeToKillBoss)).toFixed(2));
 
   let tier: ReadinessTier = 'HOPELESS';
-  let label = 'まだ歯が立たない…';
-  let shortHint = '宝箱＆Lv上げで戦力強化必須！';
+  let label = state.demonLordPower >= 300 ? '最終形態暴走・討伐絶望的！' : 'まだ歯が立たない…';
+  let shortHint =
+    state.demonLordPower >= 300
+      ? '魔王が暴走加速中！今すぐ突入しないと手遅れ！'
+      : '宝箱＆Lv上げで戦力強化必須！';
   if (ratio >= 1.22) {
     tier = 'ADVANTAGE';
     label = '勝機あり！討伐圏内';
@@ -2826,20 +2853,11 @@ export function enterBossBattle(
     addLog(state, h.id, 'OMEN', pickDialogue(h.jobId, 'BOSS_START'));
   });
 
-  // 完全オート魔王戦：幅広い難易度カーブ（ノーマルLv.10 ≈ 10%級、ハードLv.10 ≈ 1%級の超激戦！）
-  const isNormalMode = state.mapPattern === 'NORMAL';
-  const lvCurve = Math.pow((Math.max(1, state.dungeonLevel) - 1) / 9, 1.35);
-  const lvScale = isNormalMode ? 0.6 + 2.6 * lvCurve : 0.92 + 4.88 * lvCurve;
-  const powerScale = Math.max(1.0, state.demonLordPower / 100);
-  const bossMaxHp = Math.round((isNormalMode ? 1760 : 2100) * lvScale * powerScale);
-  const bossAtk = Math.round(
-    (isNormalMode ? 36 + 32 * lvCurve : 52 + 58 * lvCurve) *
-      lvScale *
-      Math.pow(powerScale, isNormalMode ? 0.56 : 0.66)
-  );
-  const bossDef = Math.round(
-    (isNormalMode ? 7 + 19 * lvCurve : 12 + 34 * lvCurve) *
-      Math.pow(powerScale, 0.38)
+  // 完全オート魔王戦：幅広い難易度カーブ（ノーマルLv.10 ≈ 10%級、ハードLv.10 ≈ 1%級の超激戦！最終形態暴走中は絶望級）
+  const { bossMaxHp, bossAtk, bossDef } = computeDemonLordCombatStats(
+    state.mapPattern,
+    state.dungeonLevel,
+    state.demonLordPower
   );
   const totalEquipsCount = state.heroes.reduce((acc, h) => acc + h.equips.length, 0);
   const formIdx = Math.min(4, Math.max(0, state.demonLordAwakening - 1));
@@ -3318,34 +3336,79 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
   }
 
   // === 時間制限での強制出現は廃止！代わりに時間経過＋定期魔王イベントで魔王がどんどん強大化＆見た目も進化！ ===
+  // 最終形態（第V形態・260%到達後）は指数関数的な暴走成長へ突入し、放置すると討伐ほぼ不能の速度で強くなる！
   const isNormal = state.mapPattern === 'NORMAL';
   const lvCurve = Math.pow((Math.max(1, state.dungeonLevel) - 1) / 9, 1.35);
+  const prevAwakening = state.demonLordAwakening;
   const baseGrowthRate = isNormal ? 0.1 + 0.18 * lvCurve : 0.22 + 0.3 * lvCurve;
-  state.demonLordPower = Number((state.demonLordPower + baseGrowthRate * dt).toFixed(2));
+  const growthRate =
+    prevAwakening >= 5
+      ? (isNormal ? 4.8 : 7.2) +
+        Math.max(0, state.demonLordPower - 260) * (isNormal ? 0.052 : 0.072)
+      : baseGrowthRate;
+  state.demonLordPower = Math.min(
+    9999,
+    Number((state.demonLordPower + growthRate * dt).toFixed(2))
+  );
   state.demonLordAwakening = getAwakeningFromPower(state.demonLordPower, state.dungeonLevel);
 
+  const triggerFinalFormOverdriveAlert = () => {
+    const desc = `魔王が最終形態【${DEMON_LORD_FORM_NAMES[4]}】へ到達！魔力が指数関数的に暴走開始――このままでは討伐不能に！！`;
+    state.demonLordEventBanner = {
+      id: makeLogId(),
+      title: '👁️ 最終形態到達・終焉暴走!!',
+      desc,
+      powerGain: 0,
+      until: state.elapsedSec + 7.0,
+    };
+    setAlert(
+      state,
+      `👁️ 最終形態【${DEMON_LORD_FORM_NAMES[4]}】到達！！魔王が超高速で暴走開始！！`,
+      'SOS',
+      7.0
+    );
+    addLog(state, 'SYSTEM', 'SOS', desc, false);
+    maybeEmitReadinessComment(state, undefined, true);
+  };
+
+  if (prevAwakening < 5 && state.demonLordAwakening >= 5) {
+    triggerFinalFormOverdriveAlert();
+  }
+
   if (state.elapsedSec >= state.nextDemonEventAt) {
-    const stepSec = isNormal
+    const isFinalOverdrive = state.demonLordAwakening >= 5;
+    const stepSec = isFinalOverdrive
+      ? isNormal
+        ? 26
+        : 20
+      : isNormal
       ? Math.round(78 - lvCurve * 28)
       : Math.round(52 - lvCurve * 16);
     const gainScale = isNormal ? 0.55 + 0.5 * lvCurve : 0.9 + 0.48 * lvCurve;
-    const eventIdx = Math.floor(state.nextDemonEventAt / stepSec) % 5;
+    const calcEventGain = (base: number) => {
+      const normalGain = Math.round(base * gainScale);
+      return isFinalOverdrive
+        ? Math.round(normalGain * 3.5 + state.demonLordPower * 0.12)
+        : normalGain;
+    };
+    const beforeEventAwakening = state.demonLordAwakening;
+    const eventIdx = Math.floor(state.nextDemonEventAt / Math.max(15, stepSec)) % 5;
     state.nextDemonEventAt += stepSec;
 
     if (eventIdx === 1) {
-      const gain = Math.round(14 * gainScale);
-      state.demonLordPower += gain;
+      const gain = calcEventGain(14);
+      state.demonLordPower = Math.min(9999, state.demonLordPower + gain);
       state.demonLordEventBanner = {
         id: makeLogId(),
-        title: '🌑 魔王イベント：暗黒魔力吸収',
+        title: isFinalOverdrive ? '👁️ 暴走事象：星界魔力の無限吸収' : '🌑 魔王イベント：暗黒魔力吸収',
         desc: `魔王が迷宮の闇を吸収し、戦力が +${gain}% 急上昇！（現在 ${Math.round(state.demonLordPower)}%）`,
         powerGain: gain,
         until: state.elapsedSec + 5.2,
       };
       setAlert(state, `🌑 魔王が暗黒魔力を吸収！魔王戦力 ${Math.round(state.demonLordPower)}% に上昇！`, 'OMEN', 5);
     } else if (eventIdx === 2) {
-      const gain = Math.round(14 * gainScale);
-      state.demonLordPower += gain;
+      const gain = calcEventGain(14);
+      state.demonLordPower = Math.min(9999, state.demonLordPower + gain);
       const summonCount = isNormal ? 2 : 3;
       for (let k = 0; k < summonCount; k++) {
         const rx = clamp(state.demonLordPos.x + Math.floor(Math.random() * 25 - 12), 4, state.maze.width - 5);
@@ -3357,15 +3420,15 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
       }
       state.demonLordEventBanner = {
         id: makeLogId(),
-        title: '🦇 魔王イベント：親衛隊の増援召喚',
+        title: isFinalOverdrive ? '👁️ 暴走事象：終末親衛隊の大量召喚' : '🦇 魔王イベント：親衛隊の増援召喚',
         desc: `魔王が新たな精鋭魔物を召喚＆戦力 +${gain}%！（現在 ${Math.round(state.demonLordPower)}%）`,
         powerGain: gain,
         until: state.elapsedSec + 5.2,
       };
       setAlert(state, `🦇 魔王が親衛隊を増援召喚！魔王戦力 ${Math.round(state.demonLordPower)}%！`, 'OMEN', 5);
     } else if (eventIdx === 3) {
-      const gain = Math.round(16 * gainScale);
-      state.demonLordPower += gain;
+      const gain = calcEventGain(16);
+      state.demonLordPower = Math.min(9999, state.demonLordPower + gain);
       state.heroes.forEach((h) => {
         if (h.hp > 0) {
           h.mental = clamp(h.mental - Math.round((isNormal ? 7 : 10) * RARITY_META[h.rarity].mentalResist), 0, 100);
@@ -3373,15 +3436,15 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
       });
       state.demonLordEventBanner = {
         id: makeLogId(),
-        title: '🟣 魔王イベント：深淵瘴気の大氾濫',
+        title: isFinalOverdrive ? '👁️ 暴走事象：深淵崩壊の絶望波動' : '🟣 魔王イベント：深淵瘴気の大氾濫',
         desc: `玉座から瘴気波が押し寄せ全勇者の士気が動揺！魔王戦力 +${gain}%！`,
         powerGain: gain,
         until: state.elapsedSec + 5.2,
       };
       setAlert(state, `🟣 魔王の瘴気大氾濫！全員の精神力が減少＆魔王戦力 ${Math.round(state.demonLordPower)}%！`, 'OMEN', 5);
     } else if (eventIdx === 4) {
-      const gain = Math.round(22 * gainScale);
-      state.demonLordPower += gain;
+      const gain = calcEventGain(22);
+      state.demonLordPower = Math.min(9999, state.demonLordPower + gain);
       const rx = clamp(state.startPos.x + Math.floor(Math.random() * 60 - 30), 4, state.maze.width - 5);
       const ry = clamp(state.startPos.y + Math.floor(Math.random() * 60 - 30), 4, state.maze.height - 5);
       if (isWalkableTile(state.maze.tiles[tileIdx(rx, ry, state.maze.width)])) {
@@ -3389,18 +3452,18 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
       }
       state.demonLordEventBanner = {
         id: makeLogId(),
-        title: '🔥 魔王イベント：紅月の覚醒儀式',
+        title: isFinalOverdrive ? '👁️ 暴走事象：虚空臨界・無限覚醒' : '🔥 魔王イベント：紅月の覚醒儀式',
         desc: `魔王が大幅強化(+${gain}%)！同時に迷宮へ激レア魔物が出現した気配！`,
         powerGain: gain,
         until: state.elapsedSec + 5.5,
       };
       setAlert(state, `🔥 紅月の覚醒儀式！魔王戦力 ${Math.round(state.demonLordPower)}%！急いで発見を！`, 'SOS', 5.5);
     } else {
-      const gain = Math.round(25 * gainScale);
-      state.demonLordPower += gain;
+      const gain = calcEventGain(25);
+      state.demonLordPower = Math.min(9999, state.demonLordPower + gain);
       state.demonLordEventBanner = {
         id: makeLogId(),
-        title: '⚡ 魔王イベント：終末の玉座咆哮',
+        title: isFinalOverdrive ? '👁️ 暴走事象：宇宙終焉の咆哮' : '⚡ 魔王イベント：終末の玉座咆哮',
         desc: `魔王がさらに強大化(+${gain}%)！これ以上長引くと討伐が極めて困難に！！`,
         powerGain: gain,
         until: state.elapsedSec + 5.5,
@@ -3409,7 +3472,11 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     }
     state.demonLordAwakening = getAwakeningFromPower(state.demonLordPower, state.dungeonLevel);
     addLog(state, 'SYSTEM', 'OMEN', state.demonLordEventBanner.desc, false);
-    maybeEmitReadinessComment(state, undefined, true);
+    if (beforeEventAwakening < 5 && state.demonLordAwakening >= 5) {
+      triggerFinalFormOverdriveAlert();
+    } else {
+      maybeEmitReadinessComment(state, undefined, true);
+    }
   }
 
   state.stage = getStageFromElapsed(state.elapsedSec);
