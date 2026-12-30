@@ -47,7 +47,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 0.95,
     inspectSpeed: 0.52,
     skillSummary: '同室の味方をかばう・精神力抑制（調査は少し苦手）',
-    defaultNames: ['セシル', 'ロラン', 'エドガー'],
+    defaultNames: ['アルフレッド', 'ロラン', 'エドガー'],
   },
   MAGE: {
     id: 'MAGE',
@@ -111,7 +111,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 1.38,
     inspectSpeed: 1.45,
     skillSummary: '超高速移動・罠解除＆調査が得意',
-    defaultNames: ['ジタン', 'カイト', 'シェイド'],
+    defaultNames: ['ヴァル', 'カイト', 'シェイド'],
   },
   SCHOLAR: {
     id: 'SCHOLAR',
@@ -193,7 +193,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 0.96,
     inspectSpeed: 1.15,
     skillSummary: '精霊召喚で高火力＋自己バリア・単独戦が得意',
-    defaultNames: ['ユナ', 'セフィ', 'アルカ'],
+    defaultNames: ['ミオ', 'リラ', 'アルカ'],
   },
   HUNTER: {
     id: 'HUNTER',
@@ -241,7 +241,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 1.04,
     inspectSpeed: 1.48,
     skillSummary: 'アイテム枠+1(最大3)・宝箱から武装発見率大幅UP',
-    defaultNames: ['トルネ', 'マルコ', 'コレット'],
+    defaultNames: ['バジル', 'マルコ', 'コレット'],
   },
   FORTUNE_TELLER: {
     id: 'FORTUNE_TELLER',
@@ -289,7 +289,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 1.06,
     inspectSpeed: 0.85,
     skillSummary: '与ダメ25%HP吸収の暗黒斬撃で単独継戦に極めて強い',
-    defaultNames: ['ゼクス', 'ノクティス', 'カイル'],
+    defaultNames: ['ゼクス', 'レイヴン', 'カイル'],
   },
   DRAGOON: {
     id: 'DRAGOON',
@@ -305,7 +305,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 1.24,
     inspectSpeed: 0.95,
     skillSummary: '高速移動＆跳躍大ダメージで強敵・魔王へ大打撃！',
-    defaultNames: ['カイン', '竜馬', 'ランス'],
+    defaultNames: ['アベル', '竜馬', 'ランス'],
   },
   ALCHEMIST: {
     id: 'ALCHEMIST',
@@ -321,7 +321,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 1.04,
     inspectSpeed: 1.4,
     skillSummary: '探索中に自動でエリクサーや爆弾を調合生成する万能支援',
-    defaultNames: ['ソフィー', 'パラケルス', 'ミント'],
+    defaultNames: ['クララ', 'パラケルス', 'ミント'],
   },
   NECROMANCER: {
     id: 'NECROMANCER',
@@ -385,7 +385,7 @@ export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
     speed: 1.18,
     inspectSpeed: 1.65,
     skillSummary: '罠自動解除・最速の怪しい壁解析＆魔導キャノン砲撃！',
-    defaultNames: ['シド', 'ニコラ', 'メカ子'],
+    defaultNames: ['ギル', 'ニコラ', 'メカ子'],
   },
 };
 
@@ -427,16 +427,17 @@ export const DEFAULT_PARTY_JOBS: JobId[] = [
 
 /** 全勇者共通の豊富なランダムファンタジー名プール（毎回ランダムに命名！） */
 export const RANDOM_HERO_NAME_POOL: string[] = [
-  'アルト', 'レオン', 'ソラ', 'カイン', 'セシル', 'ロラン', 'エドガー', 'ガルド',
+  'アルト', 'レオン', 'ソラ', 'アベル', 'アルフレッド', 'ロラン', 'エドガー', 'ガルド',
   'ボルグ', 'バルク', 'リナ', 'ミーア', 'セリア', 'エルナ', 'ルカ', 'クレア',
-  'ノア', 'ヴァイス', 'オリビア', 'ジタン', 'カイト', 'シェイド', 'テオ', 'アリス',
+  'ノア', 'ヴァイス', 'オリビア', 'ヴァル', 'カイト', 'シェイド', 'テオ', 'アリス',
   'ハンス', 'ピッポ', 'ラッキー', 'チャロ', 'ミロ', 'フィオナ', 'ライラ', 'ケン',
-  'リュウ', 'メイリン', 'ユナ', 'セフィ', 'アルカ', 'ロビン', 'シルビア', 'ホーク',
-  'ハヤテ', 'カゲロウ', 'ツバメ', 'トルネ', 'マルコ', 'コレット', 'ルナ', 'ステラ',
+  'リュウ', 'メイリン', 'ミオ', 'リラ', 'アルカ', 'ロビン', 'シルビア', 'ホーク',
+  'ハヤテ', 'カゲロウ', 'ツバメ', 'バジル', 'マルコ', 'コレット', 'ルナ', 'ステラ',
   'セラフィ', 'アレス', 'クロエ', 'ジーク', 'ノエル', 'レイナ', 'シオン', 'ダリウス',
   'フレイ', 'エミリア', 'ザック', 'リディア', 'レン', 'イリス', 'オルフェ', 'ヴィオラ',
   'バルト', 'ニコル', 'ユリウス', 'マリー', 'ラルフ', 'ティナ', 'エルリック', 'モニカ',
   'グレン', 'サラ', 'フェリクス', 'コハク', 'サクラ', 'ライアン', 'ミレイユ', 'トウマ',
+  'クララ', 'ギル', 'レイヴン',
 ];
 
 export function pickRandomHeroName(usedNames: Set<string>): string {

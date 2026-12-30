@@ -2548,7 +2548,7 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       isSkill = true;
     } else if (hero.jobId === 'ALCHEMIST' && Math.random() < 0.38) {
       dmgMult = 1.55;
-      skillLabel = '⚗️ 特製フラム爆弾！';
+      skillLabel = '⚗️ 特製ブレイズ爆弾！';
       isSkill = true;
     } else if (hero.jobId === 'ENGINEER' && Math.random() < 0.42) {
       dmgMult = 1.65;

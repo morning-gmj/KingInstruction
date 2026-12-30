@@ -119,7 +119,7 @@ const TIER0_WEAK_ENEMIES: EnemyTemplate[] = [
   { name: '胞子マッシュルーム', emoji: '🍄', spriteId: 'mushroom', hp: 52, atk: 11, def: 3, isStrong: false },
   { name: 'いたずらインプ', emoji: '👿', spriteId: 'imp', hp: 50, atk: 13, def: 3, isStrong: false },
   { name: 'ゴブリン見習い術師', emoji: '🧙', spriteId: 'goblin_mage', hp: 46, atk: 13, def: 2, isStrong: false },
-  { name: 'ちびキングスライム', emoji: '👑', spriteId: 'slime_king_jr', hp: 58, atk: 11, def: 4, isStrong: false },
+  { name: '王冠ぷちスライム', emoji: '👑', spriteId: 'slime_king_jr', hp: 58, atk: 11, def: 4, isStrong: false },
 ];
 
 const TIER1_ENEMIES: EnemyTemplate[] = [
@@ -178,7 +178,7 @@ const TIER4_GUARD_ENEMIES: EnemyTemplate[] = [
 
 /** レアお宝モンスター（逃げやすいが撃破で大量EXP＆伝説装備確定！） */
 const RARE_LOOT_ENEMIES: EnemyTemplate[] = [
-  { name: 'メタルキングスライム', emoji: '✨', spriteId: 'metal_slime', hp: 92, atk: 14, def: 24, isStrong: false },
+  { name: '白銀レアゼリー', emoji: '✨', spriteId: 'metal_slime', hp: 92, atk: 14, def: 24, isStrong: false },
   { name: '黄金の王家ミミック', emoji: '👑', spriteId: 'golden_mimic', hp: 185, atk: 24, def: 12, isStrong: true },
   { name: '秘宝のクリスタル妖精', emoji: '💎', spriteId: 'crystal_fairy', hp: 110, atk: 16, def: 14, isStrong: false },
   { name: '虹色のカーバンクル', emoji: '🌈', spriteId: 'rainbow_carbuncle', hp: 125, atk: 18, def: 18, isStrong: false },
@@ -186,10 +186,10 @@ const RARE_LOOT_ENEMIES: EnemyTemplate[] = [
 
 /** 災厄級の超強敵（魔王に匹敵する危険度！見たら逃走推奨だが撃破で伝説装備確定！） */
 const TIER5_CALAMITY_ENEMIES: EnemyTemplate[] = [
-  { name: '終焉の深淵竜バハムート', emoji: '🌌', spriteId: 'abyss_wyrm', hp: 460, atk: 54, def: 17, isStrong: true },
+  { name: '終焉の深淵竜アビスワーム', emoji: '🌌', spriteId: 'abyss_wyrm', hp: 460, atk: 54, def: 17, isStrong: true },
   { name: '冥界皇帝ハデス', emoji: '💀', spriteId: 'death_emperor', hp: 430, atk: 56, def: 15, isStrong: true },
   { name: '破滅の魔神機カイザー', emoji: '🔥', spriteId: 'chaos_golem', hp: 490, atk: 52, def: 20, isStrong: true },
-  { name: '虚無の覇神アザトース', emoji: '👁️', spriteId: 'void_monarch', hp: 510, atk: 58, def: 18, isStrong: true },
+  { name: '虚無の覇神ヴォイドロード', emoji: '👁️', spriteId: 'void_monarch', hp: 510, atk: 58, def: 18, isStrong: true },
 ];
 
 export function getEnemyLevelScales(

@@ -582,7 +582,7 @@ export const EQUIP_META: Record<EquipItemType, EquipMeta> = {
   },
   BOOTS_OF_WIND: {
     type: 'BOOTS_OF_WIND',
-    name: '神速のエルメスブーツ',
+    name: '蒼風の翼ブーツ',
     emoji: '🥾',
     desc: '風を纏い縦横無尽に駆ける聖靴',
     spriteKey: 'boots_of_wind',
