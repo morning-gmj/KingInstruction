@@ -118,6 +118,8 @@ const TIER0_WEAK_ENEMIES: EnemyTemplate[] = [
   { name: '地下大ネズミ', emoji: '🐀', spriteId: 'rat', hp: 48, atk: 11, def: 2, isStrong: false },
   { name: '胞子マッシュルーム', emoji: '🍄', spriteId: 'mushroom', hp: 52, atk: 11, def: 3, isStrong: false },
   { name: 'いたずらインプ', emoji: '👿', spriteId: 'imp', hp: 50, atk: 13, def: 3, isStrong: false },
+  { name: 'ゴブリン見習い術師', emoji: '🧙', spriteId: 'goblin_mage', hp: 46, atk: 13, def: 2, isStrong: false },
+  { name: 'ちびキングスライム', emoji: '👑', spriteId: 'slime_king_jr', hp: 58, atk: 11, def: 4, isStrong: false },
 ];
 
 const TIER1_ENEMIES: EnemyTemplate[] = [
@@ -128,6 +130,8 @@ const TIER1_ENEMIES: EnemyTemplate[] = [
   { name: 'オークバーサーカー', emoji: '👹', spriteId: 'orc', hp: 102, atk: 20, def: 4, isStrong: false },
   { name: 'ファントム亡霊', emoji: '👻', spriteId: 'ghost', hp: 78, atk: 19, def: 3, isStrong: false },
   { name: 'ヴェノムアラクネ', emoji: '🕷️', spriteId: 'spider', hp: 88, atk: 18, def: 4, isStrong: false },
+  { name: '烈風ハーピー', emoji: '🦅', spriteId: 'harpy', hp: 84, atk: 20, def: 4, isStrong: false },
+  { name: 'リザードマン重槍兵', emoji: '🦎', spriteId: 'lizardman', hp: 98, atk: 19, def: 6, isStrong: false },
 ];
 
 const TIER2_ENEMIES: EnemyTemplate[] = [
@@ -140,6 +144,8 @@ const TIER2_ENEMIES: EnemyTemplate[] = [
   { name: '深緑のメデューサ', emoji: '🐍', spriteId: 'medusa', hp: 124, atk: 25, def: 6, isStrong: false },
   { name: '魅惑のサキュバス', emoji: '💋', spriteId: 'succubus', hp: 128, atk: 24, def: 6, isStrong: false },
   { name: '暴風ワイバーン', emoji: '🐲', spriteId: 'wyvern', hp: 144, atk: 26, def: 7, isStrong: false },
+  { name: '石化バジリスク', emoji: '🦎', spriteId: 'basilisk', hp: 138, atk: 25, def: 8, isStrong: false },
+  { name: '呪木のトレント', emoji: '🌳', spriteId: 'treant', hp: 168, atk: 22, def: 10, isStrong: false },
 ];
 
 const TIER3_ENEMIES: EnemyTemplate[] = [
@@ -152,6 +158,9 @@ const TIER3_ENEMIES: EnemyTemplate[] = [
   { name: '死神グリムリーパー', emoji: '💀', spriteId: 'reaper', hp: 205, atk: 36, def: 8, isStrong: true },
   { name: '深淵のクラーケン', emoji: '🐙', spriteId: 'kraken', hp: 228, atk: 32, def: 10, isStrong: true },
   { name: '狂獣キメラ', emoji: '🦁', spriteId: 'chimera', hp: 218, atk: 35, def: 9, isStrong: true },
+  { name: '首なし騎士デュラハン', emoji: '🐴', spriteId: 'dullahan', hp: 224, atk: 35, def: 11, isStrong: true },
+  { name: '嘆きのバンシー', emoji: '👻', spriteId: 'banshee', hp: 186, atk: 34, def: 7, isStrong: true },
+  { name: '紅蓮のイフリート', emoji: '🔥', spriteId: 'ifrit', hp: 216, atk: 37, def: 9, isStrong: true },
 ];
 
 const TIER4_GUARD_ENEMIES: EnemyTemplate[] = [
@@ -163,6 +172,8 @@ const TIER4_GUARD_ENEMIES: EnemyTemplate[] = [
   { name: '深淵のヒドラ', emoji: '🐉', spriteId: 'hydra', hp: 318, atk: 39, def: 12, isStrong: true },
   { name: '漆黒の堕天使セラフ', emoji: '🪽', spriteId: 'fallen_angel', hp: 296, atk: 44, def: 12, isStrong: true },
   { name: '古神タイタン・コロッサス', emoji: '🗿', spriteId: 'titan', hp: 340, atk: 42, def: 15, isStrong: true },
+  { name: '深海竜リヴァイアサン', emoji: '🌊', spriteId: 'leviathan', hp: 312, atk: 43, def: 13, isStrong: true },
+  { name: '堕落戦乙女ヴァルキリー', emoji: '⚔️', spriteId: 'valkyrie_dark', hp: 288, atk: 45, def: 12, isStrong: true },
 ];
 
 /** レアお宝モンスター（逃げやすいが撃破で大量EXP＆伝説装備確定！） */
@@ -170,6 +181,7 @@ const RARE_LOOT_ENEMIES: EnemyTemplate[] = [
   { name: 'メタルキングスライム', emoji: '✨', spriteId: 'metal_slime', hp: 92, atk: 14, def: 24, isStrong: false },
   { name: '黄金の王家ミミック', emoji: '👑', spriteId: 'golden_mimic', hp: 185, atk: 24, def: 12, isStrong: true },
   { name: '秘宝のクリスタル妖精', emoji: '💎', spriteId: 'crystal_fairy', hp: 110, atk: 16, def: 14, isStrong: false },
+  { name: '虹色のカーバンクル', emoji: '🌈', spriteId: 'rainbow_carbuncle', hp: 125, atk: 18, def: 18, isStrong: false },
 ];
 
 /** 災厄級の超強敵（魔王に匹敵する危険度！見たら逃走推奨だが撃破で伝説装備確定！） */
@@ -177,6 +189,7 @@ const TIER5_CALAMITY_ENEMIES: EnemyTemplate[] = [
   { name: '終焉の深淵竜バハムート', emoji: '🌌', spriteId: 'abyss_wyrm', hp: 460, atk: 54, def: 17, isStrong: true },
   { name: '冥界皇帝ハデス', emoji: '💀', spriteId: 'death_emperor', hp: 430, atk: 56, def: 15, isStrong: true },
   { name: '破滅の魔神機カイザー', emoji: '🔥', spriteId: 'chaos_golem', hp: 490, atk: 52, def: 20, isStrong: true },
+  { name: '虚無の覇神アザトース', emoji: '👁️', spriteId: 'void_monarch', hp: 510, atk: 58, def: 18, isStrong: true },
 ];
 
 export function getEnemyLevelScales(

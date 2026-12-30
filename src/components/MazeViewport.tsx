@@ -956,6 +956,35 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
             </span>
           </div>
 
+          <div
+            className={`pointer-events-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[8.5px] font-black backdrop-blur-xs ${
+              state.bossAssessment.tier === 'ADVANTAGE'
+                ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200 shadow-[0_0_8px_rgba(52,211,153,0.4)]'
+                : state.bossAssessment.tier === 'EVEN'
+                ? 'bg-cyan-950/90 border-cyan-400 text-cyan-200'
+                : state.bossAssessment.tier === 'RISKY'
+                ? 'bg-amber-950/90 border-amber-400 text-amber-200'
+                : 'bg-rose-950/90 border-rose-500 text-rose-200'
+            }`}
+            title={state.bossAssessment.shortHint}
+          >
+            <span>
+              {state.bossAssessment.tier === 'ADVANTAGE'
+                ? '👑'
+                : state.bossAssessment.tier === 'EVEN'
+                ? '⚖️'
+                : state.bossAssessment.tier === 'RISKY'
+                ? '⚠️'
+                : '😰'}
+            </span>
+            <span>対魔王:{state.bossAssessment.label}</span>
+            {state.debugMode && (
+              <span className="text-[8px] opacity-85 tabular-nums">
+                ({state.bossAssessment.ratio}x)
+              </span>
+            )}
+          </div>
+
           <div className="pointer-events-auto flex items-center gap-1">
             {isPanned && (
               <button

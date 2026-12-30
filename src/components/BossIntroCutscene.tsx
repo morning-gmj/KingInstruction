@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BG_ASSETS, getDemonLordSpriteUrl } from '../game/assets';
-import { GameState } from '../game/types';
+import { DEMON_LORD_FORM_NAMES, GameState } from '../game/types';
 import { HeroSprite } from './HeroSprite';
 
 interface BossIntroCutsceneProps {
@@ -145,10 +145,10 @@ export const BossIntroCutscene: React.FC<BossIntroCutsceneProps> = ({
           </div>
 
           <div className="mt-1">
-            <div className="text-[11px] font-black tracking-[0.28em] text-rose-400 uppercase">
-              OVERLORD FORM {['I', 'II', 'III', 'IV', 'V'][Math.min(4, Math.max(0, state.demonLordAwakening - 1))]} · POWER {Math.round(state.demonLordPower)}%
+            <div className="text-[11px] font-black tracking-[0.2em] text-rose-400 uppercase">
+              第{['I', 'II', 'III', 'IV', 'V'][Math.min(4, Math.max(0, state.demonLordAwakening - 1))]}形態：{DEMON_LORD_FORM_NAMES[Math.min(4, Math.max(0, state.demonLordAwakening - 1))]} · POWER {Math.round(state.demonLordPower)}%
             </div>
-            <h2 className="text-2xl font-black text-white drop-shadow-[0_4px_14px_rgba(168,85,247,0.95)]">
+            <h2 className="text-xl font-black text-white drop-shadow-[0_4px_14px_rgba(168,85,247,0.95)]">
               {boss?.bossName ?? '魔王ヴァルゴス'}
             </h2>
           </div>

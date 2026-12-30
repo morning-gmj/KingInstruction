@@ -1,4 +1,4 @@
-import { pickDialogue } from './dialogues';
+import { pickDialogue, pickReadinessDialogue } from './dialogues';
 import { DEFAULT_PARTY_JOBS, JOB_DEFINITIONS, pickRandomHeroName } from './jobs';
 import {
   createEnemyForRoom,
@@ -18,6 +18,8 @@ import {
 import {
   BossBattleState,
   BossBattleVisual,
+  DEMON_LORD_FORM_NAMES,
+  DemonLordAssessment,
   EnemyEntity,
   EnemySpriteId,
   EQUIP_META,
@@ -42,6 +44,7 @@ import {
   PartyMemberDraft,
   PersonalityTrait,
   RARITY_META,
+  ReadinessTier,
   SEEN_MAPPED,
   SEEN_VISITED,
   SquadId,
@@ -75,6 +78,14 @@ const EQUIP_POOL: EquipItemType[] = [
   'BOOTS_OF_WIND',
   'CROWN_OF_KING',
   'PHOENIX_AMULET',
+  'FROST_ARMOR',
+  'SUN_BLADE',
+  'MOON_BOW',
+  'THUNDER_SPEAR',
+  'CHAOS_GRIMOIRE',
+  'ANGEL_HALO',
+  'BERSERK_RING',
+  'ROYAL_SCEPTER',
   'GOD_SLAYER',
   'AEGIS_OF_GODS',
   'SAGE_ROBE',
@@ -93,6 +104,12 @@ const ULTRA_RARE_EQUIPS: EquipItemType[] = [
   'EXCALIBUR',
   'CROWN_OF_KING',
   'PHOENIX_AMULET',
+  'SUN_BLADE',
+  'THUNDER_SPEAR',
+  'CHAOS_GRIMOIRE',
+  'ANGEL_HALO',
+  'BERSERK_RING',
+  'ROYAL_SCEPTER',
 ];
 
 const EPIC_EQUIPS = new Set<EquipItemType>(ULTRA_RARE_EQUIPS);
@@ -210,7 +227,134 @@ function recordFoundItem(state: GameState, spriteKey: string): void {
   }
 }
 
-/** 試合中の勇者EXP獲得＆レベルアップ処理（着実に成長しつつインフレ崩壊を防ぐバランス！） */
+/**
+ * 現在のパーティ戦力（Lv・武装・生存数・職業相性・加護）と現在の魔王の強さを比較し、
+ * 「今のままで魔王に勝てそうか？」をリアルタイム評価する！
+ */
+export function evaluatePartyVsDemonLord(state: {
+  heroes: Hero[];
+  mapPattern: MapPattern;
+  dungeonLevel: number;
+  demonLordPower: number;
+  ancientBlessingStacks: number;
+  bossAssessment?: DemonLordAssessment;
+}): DemonLordAssessment {
+  const alive = state.heroes.filter((h) => h.hp > 0);
+  const isNormal = state.mapPattern === 'NORMAL';
+  const lvCurve = Math.pow((Math.max(1, state.dungeonLevel) - 1) / 9, 1.35);
+  const lvScale = isNormal ? 0.6 + 2.6 * lvCurve : 0.92 + 4.88 * lvCurve;
+  const powerScale = Math.max(1.0, state.demonLordPower / 100);
+  const bossMaxHp = Math.round((isNormal ? 1760 : 2100) * lvScale * powerScale);
+  const bossAtk = Math.round(
+    (isNormal ? 36 + 32 * lvCurve : 52 + 58 * lvCurve) *
+      lvScale *
+      Math.pow(powerScale, isNormal ? 0.56 : 0.66)
+  );
+  const bossDef = Math.round(
+    (isNormal ? 7 + 19 * lvCurve : 12 + 34 * lvCurve) * Math.pow(powerScale, 0.38)
+  );
+
+  const blessingMult = 1 + state.ancientBlessingStacks * 0.1;
+  let partyDps = 0;
+  let partyEhp = 0;
+
+  for (const h of alive) {
+    const jobBossBonus =
+      h.jobId === 'HERO'
+        ? 1.45
+        : h.jobId === 'PALADIN'
+        ? 1.25
+        : h.jobId === 'SAMURAI' || h.jobId === 'DRAGOON' || h.jobId === 'DARK_KNIGHT'
+        ? 1.22
+        : h.jobId === 'MAGE' || h.jobId === 'SUMMONER' || h.jobId === 'NECROMANCER'
+        ? 1.18
+        : 1.0;
+    const rawHit = Math.max(6, h.atk * (1 + h.bossMultBonus) * jobBossBonus * blessingMult - bossDef * 0.48);
+    partyDps += rawHit * (h.speed / 1.75);
+    const dmgReduction = Math.max(0.45, 1 - h.def / (h.def + 65));
+    const sustainBonus =
+      1 +
+      h.reviveCharges * 0.45 +
+      h.lifestealPct * 0.7 +
+      (h.jobId === 'PRIEST' || h.jobId === 'PALADIN' ? 0.35 : 0);
+    partyEhp += (h.hp * 0.55 + h.maxHp * 0.45) / dmgReduction * sustainBonus;
+  }
+
+  const bossDps = Math.max(14, bossAtk * 0.82 * Math.min(2.2, 1 + alive.length * 0.18)) / 2.2;
+  const timeToKillBoss = bossMaxHp / Math.max(8, partyDps);
+  const timePartySurvives = partyEhp / Math.max(8, bossDps);
+  const ratio = Number((timePartySurvives / Math.max(1, timeToKillBoss)).toFixed(2));
+
+  let tier: ReadinessTier = 'HOPELESS';
+  let label = 'まだ歯が立たない…';
+  let shortHint = '宝箱＆Lv上げで戦力強化必須！';
+  if (ratio >= 1.22) {
+    tier = 'ADVANTAGE';
+    label = '勝機あり！討伐圏内';
+    shortHint = '今の武装＆Lvなら魔王を倒せる！';
+  } else if (ratio >= 0.9) {
+    tier = 'EVEN';
+    label = '互角の勝負！';
+    shortHint = 'いい勝負が可能！もう一押しで盤石';
+  } else if (ratio >= 0.6) {
+    tier = 'RISKY';
+    label = '苦戦必至・あと一歩';
+    shortHint = 'あと少し装備かLv上げすれば勝機！';
+  }
+
+  return {
+    tier,
+    ratio,
+    label,
+    shortHint,
+    lastSpokenAt: state.bossAssessment?.lastSpokenAt ?? -99,
+    lastSpokenTier: state.bossAssessment?.lastSpokenTier ?? null,
+  };
+}
+
+/** 勇者のセリフで「今の強さで魔王に勝てそうか？」を自然に王様へ報告する！ */
+function maybeEmitReadinessComment(
+  state: GameState,
+  preferredHero?: Hero,
+  forceIfTierChanged = true
+): void {
+  const prevTier = state.bossAssessment.lastSpokenTier;
+  const next = evaluatePartyVsDemonLord(state);
+  const tierChanged = prevTier !== null && prevTier !== next.tier;
+  const periodicReady = state.elapsedSec - next.lastSpokenAt >= 26 && state.elapsedSec >= 12;
+
+  if ((forceIfTierChanged && tierChanged) || periodicReady) {
+    const alive = state.heroes.filter((h) => h.hp > 0);
+    const speaker =
+      (preferredHero && preferredHero.hp > 0 ? preferredHero : null) ??
+      alive.find((h) => h.id === state.selectedHeroId) ??
+      alive.find(
+        (h) =>
+          h.jobId === 'SAGE' ||
+          h.jobId === 'FORTUNE_TELLER' ||
+          h.jobId === 'SCHOLAR' ||
+          h.jobId === 'ENGINEER'
+      ) ??
+      alive[0];
+
+    if (speaker) {
+      const line = pickReadinessDialogue(speaker.jobId, next.tier, state.demonLordAwakening);
+      const logType: LogType =
+        next.tier === 'HOPELESS'
+          ? 'OMEN'
+          : next.tier === 'ADVANTAGE'
+          ? 'INSPECT'
+          : 'INFO';
+      addLog(state, speaker.id, logType, line);
+      speaker.speechCooldown = 7;
+      next.lastSpokenAt = state.elapsedSec;
+      next.lastSpokenTier = next.tier;
+    }
+  }
+  state.bossAssessment = next;
+}
+
+/** 試合中の勇者EXP獲得＆レベルアップ処理（魔王が強くなってもLv上げで追いついて勝てる伸び率！） */
 function gainHeroExp(state: GameState, hero: Hero, amount: number): void {
   if (hero.hp <= 0 || amount <= 0) return;
   hero.exp += amount;
@@ -218,19 +362,23 @@ function gainHeroExp(state: GameState, hero: Hero, amount: number): void {
   while (hero.exp >= hero.nextExp) {
     hero.exp -= hero.nextExp;
     hero.level += 1;
-    hero.nextExp = Math.round(85 + hero.level * 48);
-    const hpGain = 10 + Math.floor((state.dungeonLevel - 1) * 2);
-    const atkGain = 2 + Math.floor((state.dungeonLevel - 1) * 0.5);
-    const defGain = 1 + Math.floor((state.dungeonLevel - 1) * 0.3);
+    hero.nextExp = Math.round(80 + hero.level * 44);
+    const hpGain = 15 + Math.floor((state.dungeonLevel - 1) * 2.5);
+    const atkGain = 3 + Math.floor((state.dungeonLevel - 1) * 0.65);
+    const defGain = 2 + Math.floor((state.dungeonLevel - 1) * 0.35);
     hero.maxHp += hpGain;
-    hero.hp = Math.min(hero.maxHp, hero.hp + hpGain + 10);
+    hero.hp = Math.min(hero.maxHp, hero.hp + hpGain + 14);
     hero.atk += atkGain;
     hero.def += defGain;
+    // Lvが上がるほど魔王への対応力（熟練特攻）も成長！
+    if (hero.level % 2 === 1) {
+      hero.bossMultBonus = Number((hero.bossMultBonus + 0.06).toFixed(2));
+    }
     if (hero.level % 3 === 0) {
       hero.maxMp += 1;
       hero.mp = Math.min(hero.maxMp, hero.mp + 1);
     }
-    hero.mental = clamp(hero.mental + 8, 0, 100);
+    hero.mental = clamp(hero.mental + 10, 0, 100);
     hero.levelUpAt = state.elapsedSec;
     leveled = true;
   }
@@ -241,6 +389,7 @@ function gainHeroExp(state: GameState, hero: Hero, amount: number): void {
       'INSPECT',
       `⬆️ LEVEL UP!! Lv.${hero.level}に成長！（ATK:${hero.atk} / DEF:${hero.def} / HP:${hero.maxHp}）`
     );
+    maybeEmitReadinessComment(state, hero, true);
   }
 }
 
@@ -413,7 +562,8 @@ function revealAroundHero(state: GameState, hero: Hero): void {
       : hero.jobId === 'THIEF' ||
         hero.jobId === 'SCHOLAR' ||
         hero.jobId === 'SAGE' ||
-        hero.jobId === 'NINJA'
+        hero.jobId === 'NINJA' ||
+        hero.jobId === 'ENGINEER'
       ? 5
       : 4;
   const radius = baseRadius + soloVisionBonus;
@@ -619,10 +769,10 @@ function createHero(
     nextExp: 55,
     levelUpAt: -10,
     reviveCharges: 0,
-    lifestealPct: 0,
+    lifestealPct: jobId === 'DARK_KNIGHT' ? 0.25 : 0,
     regenPerSec: 0,
     powerDrinkUntil: 0,
-    bossMultBonus: rarity === 'SSR' ? 0.15 : 0,
+    bossMultBonus: (rarity === 'SSR' ? 0.15 : 0) + (jobId === 'PALADIN' ? 0.15 : 0),
     mental: clamp(
       (isVanguardLeader ? 94 : 84) + (rarity === 'SSR' ? 10 : rarity === 'C' ? -18 : 0),
       45,
@@ -802,6 +952,14 @@ export function createLobbyState(
         ? Math.round(78 - ((clampedLv - 1) / 9) * 26)
         : Math.round(52 - ((clampedLv - 1) / 9) * 16),
     demonLordEventBanner: null,
+    bossAssessment: {
+      tier: 'RISKY',
+      ratio: 0.75,
+      label: '戦力計測中…',
+      shortHint: '探索して装備とLvを整えよう！',
+      lastSpokenAt: -99,
+      lastSpokenTier: null,
+    },
     ancientBlessingStacks: 0,
     bossBattle: null,
     result: null,
@@ -892,13 +1050,27 @@ function updateOmenForHero(state: GameState, hero: Hero): void {
 
 function giveEquipToHero(state: GameState, hero: Hero, equipType: EquipItemType): void {
   const meta = EQUIP_META[equipType];
-  // 1人あたり最大4枠まで装備可能（溢れた分は経験値＆全回復ボーナスに変換してインフレ防止！）
+  // 1人あたり4枠満杯のときは「精錬吸収」で永続強化！魔王が強くなってもアイテム集めで追いつける！
   if (hero.equips.length >= 4) {
     recordFoundItem(state, meta.spriteKey);
-    gainHeroExp(state, hero, 45);
+    const refineScale = 1 + (Math.max(1, state.dungeonLevel) - 1) * 0.18;
+    const addAtk = Math.round(4 * refineScale);
+    const addDef = Math.round(2 * refineScale);
+    const addHp = Math.round(22 * refineScale);
+    hero.atk += addAtk;
+    hero.def += addDef;
+    hero.maxHp += addHp;
     hero.hp = hero.maxHp;
-    hero.mental = clamp(hero.mental + 18, 0, 100);
-    addLog(state, hero.id, 'INSPECT', `✨ 【${meta.name}】を精錬吸収！（装備上限のためEXP+45＆HP全回復！）`);
+    hero.bossMultBonus = Number((hero.bossMultBonus + 0.06).toFixed(2));
+    hero.mental = clamp(hero.mental + 20, 0, 100);
+    gainHeroExp(state, hero, 55);
+    addLog(
+      state,
+      hero.id,
+      'INSPECT',
+      `✨ 【${meta.name}】を精錬吸収！（永続 攻+${addAtk}/防+${addDef}/HP+${addHp}/対魔王+6% ＆ EXP+55！）`
+    );
+    maybeEmitReadinessComment(state, hero, true);
     return;
   }
   // レベルが上がるほどアイテム強化も伸びるが、Lv.10魔王を楽勝で吹き飛ばさない絶妙な伸び率に調整！
@@ -927,8 +1099,15 @@ function giveEquipToHero(state: GameState, hero: Hero, equipType: EquipItemType)
     hero.reviveCharges += 1;
     hero.regenPerSec += 4;
   }
+  if (equipType === 'ANGEL_HALO') {
+    hero.reviveCharges += 1;
+    hero.regenPerSec += 3;
+  }
   if (equipType === 'VAMPIRE_FANG') {
-    hero.lifestealPct = Math.min(0.55, Number((hero.lifestealPct + 0.22).toFixed(2)));
+    hero.lifestealPct = Math.min(0.6, Number((hero.lifestealPct + 0.22).toFixed(2)));
+  }
+  if (equipType === 'BERSERK_RING') {
+    hero.lifestealPct = Math.min(0.65, Number((hero.lifestealPct + 0.25).toFixed(2)));
   }
   if (equipType === 'CROWN_OF_KING') {
     hero.mental = 100;
@@ -963,11 +1142,52 @@ function giveEquipToHero(state: GameState, hero: Hero, equipType: EquipItemType)
     rarity: EPIC_EQUIPS.has(equipType) || state.dungeonLevel >= 3 ? 'EPIC' : 'RARE',
     until: state.elapsedSec + 3.8,
   };
+  maybeEmitReadinessComment(state, hero, true);
 }
 
 function giveItemToHero(state: GameState, hero: Hero, item: ItemType): void {
   const meta = ITEM_META[item];
   recordFoundItem(state, meta.spriteKey);
+
+  // 叡智の古書：入手即発動で大量EXP+145！レベル上げの切り札！
+  if (item === 'EXP_TOME') {
+    addLog(state, hero.id, 'INSPECT', `📖 【${meta.name}】を読破！大量EXP+145を一気に獲得！！`);
+    setAlert(state, `📖 ${hero.name}が【叡智の古書】で大幅レベルアップ！`, 'GOLD', 4.5);
+    state.itemGetBanner = {
+      id: makeLogId(),
+      heroId: hero.id,
+      heroName: hero.name,
+      heroJobId: hero.jobId,
+      itemName: meta.name,
+      itemSpriteKey: meta.spriteKey,
+      isEquip: false,
+      powerUpText: '大量EXP+145獲得！一気にレベルアップ！！',
+      rarity: 'EPIC',
+      until: state.elapsedSec + 3.6,
+    };
+    gainHeroExp(state, hero, 145);
+    return;
+  }
+
+  // 疾風の聖羽：入手即発動で30秒間超加速！
+  if (item === 'SPEED_FEATHER') {
+    hero.powerDrinkUntil = Math.max(hero.powerDrinkUntil, state.elapsedSec + 30);
+    addLog(state, hero.id, 'INSPECT', `🪽 【${meta.name}】発動！30秒間 移動＆攻撃が超加速！！`);
+    setAlert(state, `🪽 ${hero.name}が【疾風の聖羽】で30秒間超加速！`, 'GOLD', 4);
+    state.itemGetBanner = {
+      id: makeLogId(),
+      heroId: hero.id,
+      heroName: hero.name,
+      heroJobId: hero.jobId,
+      itemName: meta.name,
+      itemSpriteKey: meta.spriteKey,
+      isEquip: false,
+      powerUpText: '30秒間 移動＆攻撃速度・戦闘力大幅UP！',
+      rarity: 'RARE',
+      until: state.elapsedSec + 3.4,
+    };
+    return;
+  }
 
   if (item === 'COMPASS' || item === 'STAR_MAP') {
     const duration = item === 'STAR_MAP' ? 60 : 38;
@@ -1061,22 +1281,26 @@ function giveItemToHero(state: GameState, hero: Hero, item: ItemType): void {
 function randomLootItem(preferRare = false): ItemType {
   const r = Math.random();
   if (preferRare) {
-    if (r < 0.2) return 'STAR_MAP';
-    if (r < 0.38) return 'COMPASS';
+    if (r < 0.16) return 'EXP_TOME';
+    if (r < 0.3) return 'STAR_MAP';
+    if (r < 0.42) return 'COMPASS';
     if (r < 0.56) return 'POWER_DRINK';
-    if (r < 0.72) return 'REVIVE_FEATHER';
-    if (r < 0.86) return 'MEGA_ELIXIR';
-    return 'WARP_CRYSTAL';
+    if (r < 0.68) return 'MIRROR_SHIELD';
+    if (r < 0.8) return 'REVIVE_FEATHER';
+    if (r < 0.9) return 'MEGA_ELIXIR';
+    return 'SPEED_FEATHER';
   }
-  if (r < 0.2) return 'POTION';
-  if (r < 0.35) return 'COMPASS';
-  if (r < 0.48) return 'ANTIDOTE';
-  if (r < 0.6) return 'BOMB';
-  if (r < 0.72) return 'POWER_DRINK';
-  if (r < 0.82) return 'SMOKE_BOMB';
-  if (r < 0.9) return 'WARP_CRYSTAL';
-  if (r < 0.96) return 'STAR_MAP';
-  return 'REVIVE_FEATHER';
+  if (r < 0.16) return 'POTION';
+  if (r < 0.27) return 'EXP_TOME';
+  if (r < 0.37) return 'COMPASS';
+  if (r < 0.46) return 'HOLY_WATER';
+  if (r < 0.55) return 'BOMB';
+  if (r < 0.64) return 'POWER_DRINK';
+  if (r < 0.72) return 'SPEED_FEATHER';
+  if (r < 0.8) return 'MIRROR_SHIELD';
+  if (r < 0.87) return 'ANTIDOTE';
+  if (r < 0.93) return 'SMOKE_BOMB';
+  return 'WARP_CRYSTAL';
 }
 
 function grantTreasureOrDrop(
@@ -1512,15 +1736,21 @@ function handleEnterTile(state: GameState, hero: Hero): void {
 
   // === 4種類のトラップチェック（強制ワープ・吹き飛ばし強制移動・猛毒・拘束） ===
   if (ev.type === 'TRAP' && !ev.trapDisarmed && !ev.cleared) {
-    if (hero.jobId === 'THIEF' || (hero.jobId === 'NINJA' && Math.random() < 0.82)) {
+    if (
+      hero.jobId === 'THIEF' ||
+      hero.jobId === 'ENGINEER' ||
+      (hero.jobId === 'NINJA' && Math.random() < 0.82)
+    ) {
       ev.trapDisarmed = true;
       ev.cleared = true;
-      gainHeroExp(state, hero, 22);
+      gainHeroExp(state, hero, 24);
       addLog(
         state,
         hero.id,
         'INSPECT',
-        hero.jobId === 'NINJA'
+        hero.jobId === 'ENGINEER'
+          ? `🔧 魔導ツールで${ev.name}を瞬時に解体解除したぜ！`
+          : hero.jobId === 'NINJA'
           ? `🥷 忍の眼力で${ev.name}を無力化したでござる！`
           : `🗡️ ${ev.name}を鮮やかに解除したぜ！`
       );
@@ -1776,6 +2006,43 @@ function tryAutoUseItems(
     return true;
   }
 
+  // 0.85. 反射の鏡護符: 強敵戦で12秒間70%軽減バリア！
+  if (
+    inCombat &&
+    enemy &&
+    (enemy.isStrong || enemy.isCalamity) &&
+    hero.shieldUntil <= state.elapsedSec &&
+    hero.items.includes('MIRROR_SHIELD')
+  ) {
+    const idx = hero.items.indexOf('MIRROR_SHIELD');
+    hero.items.splice(idx, 1);
+    hero.shieldUntil = state.elapsedSec + 12;
+    hero.lastCombatVisual = { actor: 'SKILL', amount: 0, label: '🪞鏡バリア!', at: state.elapsedSec };
+    addLog(state, hero.id, 'COMBAT', `🪞 反射の鏡護符を展開！12秒間 被ダメージ70%カット！！`);
+    return true;
+  }
+
+  // 0.9. 浄化の聖水: 毒・弱気解除＋戦闘中の敵に聖なる大ダメージ！
+  if (
+    hero.items.includes('HOLY_WATER') &&
+    ((inCombat && enemy && enemy.hp > 25) || hero.poisonTicks > 0 || hero.mental < 40)
+  ) {
+    const idx = hero.items.indexOf('HOLY_WATER');
+    hero.items.splice(idx, 1);
+    hero.poisonTicks = 0;
+    hero.mental = clamp(hero.mental + 32, 0, 100);
+    if (inCombat && enemy) {
+      const dmg = 55 + Math.floor(Math.random() * 18);
+      enemy.hp = Math.max(0, enemy.hp - dmg);
+      hero.stats.damageDealt += dmg;
+      hero.lastCombatVisual = { actor: 'SKILL', amount: dmg, label: '💧浄化の聖水!', at: state.elapsedSec };
+      addLog(state, hero.id, 'COMBAT', `💧 浄化の聖水を浴びせた！${enemy.name}に${dmg}ダメージ＆精神回復！`);
+    } else {
+      addLog(state, hero.id, 'INFO', `💧 浄化の聖水で毒と不安を清めた！`);
+    }
+    return true;
+  }
+
   // 1. 万能解毒薬: 毒状態なら即解毒！
   if (hero.hp > 0 && hero.poisonTicks > 0 && hero.items.includes('ANTIDOTE')) {
     const idx = hero.items.indexOf('ANTIDOTE');
@@ -1968,7 +2235,9 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
   );
   if (fighters.length === 0) return;
 
-  const knightPresent = fighters.find((h) => h.jobId === 'KNIGHT' && h.hp > h.maxHp * 0.25);
+  const knightPresent = fighters.find(
+    (h) => (h.jobId === 'KNIGHT' || h.jobId === 'PALADIN') && h.hp > h.maxHp * 0.25
+  );
 
   for (const hero of fighters) {
     hero.aiState = 'COMBAT';
@@ -2052,8 +2321,8 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       }
     }
 
-    // 僧侶の回復
-    if (hero.jobId === 'PRIEST' && hero.mp > 0) {
+    // 僧侶・聖騎士の回復
+    if ((hero.jobId === 'PRIEST' || hero.jobId === 'PALADIN') && hero.mp > 0) {
       const wounded = [...fighters]
         .filter((f) => f.hp < f.maxHp * 0.7 || f.poisonTicks > 0)
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
@@ -2124,6 +2393,44 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       hero.mental = clamp(hero.mental + 8, 0, 100);
       skillLabel = '🌙 アルカナ・スターダスト！';
       isSkill = true;
+    } else if (hero.jobId === 'PALADIN' && Math.random() < 0.35) {
+      dmgMult = 1.5;
+      hero.mental = clamp(hero.mental + 6, 0, 100);
+      skillLabel = '⚜️ 聖剣ホーリーセイバー！';
+      isSkill = true;
+    } else if (hero.jobId === 'DARK_KNIGHT' && Math.random() < 0.4) {
+      dmgMult = 1.65;
+      skillLabel = '🖤 暗黒剣ソウルイーター！';
+      isSkill = true;
+    } else if (hero.jobId === 'DRAGOON' && Math.random() < 0.38) {
+      dmgMult = 1.75;
+      skillLabel = '🐉 竜槍ハイジャンプ！！';
+      isSkill = true;
+    } else if (hero.jobId === 'SAMURAI' && Math.random() < 0.38) {
+      dmgMult = 2.1;
+      skillLabel = '⚔️ 居合・明鏡一閃！！';
+      isSkill = true;
+    } else if (hero.jobId === 'NECROMANCER' && hero.mp > 0) {
+      hero.mp -= 1;
+      dmgMult = 1.62;
+      skillLabel = '💀 禁呪デスボルト！';
+      isSkill = true;
+    } else if (hero.jobId === 'ALCHEMIST' && Math.random() < 0.38) {
+      dmgMult = 1.55;
+      skillLabel = '⚗️ 特製フラム爆弾！';
+      isSkill = true;
+    } else if (hero.jobId === 'ENGINEER' && Math.random() < 0.42) {
+      dmgMult = 1.65;
+      skillLabel = '🔧 魔導キャノン砲撃！';
+      isSkill = true;
+    } else if (hero.jobId === 'DANCER' && Math.random() < 0.35) {
+      dmgMult = 1.42;
+      fighters.forEach((f) => {
+        f.bardBuffUntil = Math.max(f.bardBuffUntil, state.elapsedSec + 5);
+        f.mental = clamp(f.mental + 6, 0, 100);
+      });
+      skillLabel = '💃 剣の舞・テンペスト！';
+      isSkill = true;
     }
 
     if (hero.jobId === 'JESTER') {
@@ -2181,6 +2488,12 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       f.aiState = 'EXPLORING';
       f.assistingHeroId = null;
       f.mental = clamp(f.mental + (isStrong || enemy.isRareLoot ? 18 : 6), 0, 100);
+      // 死霊術師：敵を倒すほど魂を吸収して永続強化！
+      if (f.jobId === 'NECROMANCER') {
+        f.atk += 2;
+        f.maxHp += 8;
+        f.hp = Math.min(f.maxHp, f.hp + 10);
+      }
       gainHeroExp(state, f, expReward);
       if (f.isSos) {
         const rescuers = fighters.filter((o) => o.id !== f.id);
@@ -2203,15 +2516,25 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       );
       setAlert(state, `✨ 激レア討伐！${victor.name}が超レア伝説装備をドロップ！`, 'GOLD', 5.5);
       grantTreasureOrDrop(state, victor, true, true);
-      if (enemy.spriteId === 'crystal_fairy') {
+      if (enemy.spriteId === 'crystal_fairy' || enemy.spriteId === 'rainbow_carbuncle') {
         state.heroes.forEach((h) => {
           if (h.hp > 0) {
             h.hp = h.maxHp;
             h.mp = h.maxMp;
             h.mental = 100;
+            if (enemy.spriteId === 'rainbow_carbuncle') {
+              h.encourageUntil = Math.max(h.encourageUntil, state.elapsedSec + 25);
+            }
           }
         });
-        setAlert(state, '💎 クリスタル妖精の祝福！生存勇者全員が全回復＋超レア装備！', 'GOLD', 5.5);
+        setAlert(
+          state,
+          enemy.spriteId === 'rainbow_carbuncle'
+            ? '🌈 虹色カーバンクルの奇跡！全員全回復＋25秒間全ステ強化＋超レア装備！'
+            : '💎 クリスタル妖精の祝福！生存勇者全員が全回復＋超レア装備！',
+          'GOLD',
+          5.5
+        );
       }
     } else if (enemy.isCalamity) {
       addLog(
@@ -2388,14 +2711,14 @@ export function enterBossBattle(
       Math.pow(powerScale, 0.38)
   );
   const totalEquipsCount = state.heroes.reduce((acc, h) => acc + h.equips.length, 0);
-  const awakeLabels = ['', '', '【覚醒】', '【凶暴化】', '【深淵覚醒】', '【終末神】'];
-  const awakeTag = awakeLabels[state.demonLordAwakening] ?? '';
+  const formIdx = Math.min(4, Math.max(0, state.demonLordAwakening - 1));
+  const formTag = `【${DEMON_LORD_FORM_NAMES[formIdx]}】`;
 
   const bossBattle: BossBattleState = {
     bossName:
       state.dungeonLevel > 1
-        ? `Lv.${state.dungeonLevel} ${awakeTag}魔王ヴァルゴス`
-        : `${awakeTag}魔王ヴァルゴス`,
+        ? `Lv.${state.dungeonLevel} ${formTag}ヴァルゴス`
+        : `${formTag}魔王ヴァルゴス`,
     bossEmoji: '😈',
     bossHp: bossMaxHp,
     bossMaxHp,
@@ -2534,6 +2857,34 @@ function tickBossBattle(state: GameState, dt: number): void {
     let isCrit = false;
     if (hero.jobId === 'HERO') {
       mult *= 1.5;
+      isCrit = true;
+    } else if (hero.jobId === 'PALADIN') {
+      mult *= 1.3;
+      isCrit = true;
+    } else if (hero.jobId === 'SAMURAI' && Math.random() < 0.42) {
+      mult *= 2.1;
+      isCrit = true;
+    } else if (hero.jobId === 'DRAGOON' && Math.random() < 0.42) {
+      mult *= 1.75;
+      isCrit = true;
+    } else if (hero.jobId === 'DARK_KNIGHT' && Math.random() < 0.42) {
+      mult *= 1.65;
+      isCrit = true;
+    } else if (hero.jobId === 'ENGINEER' && Math.random() < 0.4) {
+      mult *= 1.6;
+      isCrit = true;
+    } else if (hero.jobId === 'NECROMANCER' && hero.mp > 0) {
+      hero.mp -= 1;
+      mult *= 1.65;
+      isCrit = true;
+    } else if (hero.jobId === 'ALCHEMIST' && Math.random() < 0.35) {
+      mult *= 1.55;
+      isCrit = true;
+    } else if (hero.jobId === 'DANCER' && Math.random() < 0.35) {
+      mult *= 1.35;
+      survivors.forEach((s) => {
+        s.bardBuffUntil = Math.max(s.bardBuffUntil, state.elapsedSec + 4);
+      });
       isCrit = true;
     }
     if ((hero.jobId === 'MAGE' || hero.jobId === 'SAGE') && hero.mp > 0) {
@@ -2927,6 +3278,7 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     }
     state.demonLordAwakening = getAwakeningFromPower(state.demonLordPower, state.dungeonLevel);
     addLog(state, 'SYSTEM', 'OMEN', state.demonLordEventBanner.desc, false);
+    maybeEmitReadinessComment(state, undefined, true);
   }
 
   state.stage = getStageFromElapsed(state.elapsedSec);
@@ -2970,6 +3322,8 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     state.heroes
       .filter((h) => h.hp > 0 && h.isSos)
       .forEach((sosH) => dispatchNearbyRescuers(state, sosH));
+    state.bossAssessment = evaluatePartyVsDemonLord(state);
+    maybeEmitReadinessComment(state);
   }
 
   if (state.rallyActive && !state.heroes.some((h) => h.hp > 0 && h.isRallied)) {
@@ -3002,10 +3356,13 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     const hasProtector =
       hero.jobId === 'HERO' ||
       hero.jobId === 'KNIGHT' ||
-      alliesNear.some((a) => a.jobId === 'HERO' || a.jobId === 'KNIGHT');
+      hero.jobId === 'PALADIN' ||
+      hero.jobId === 'SAMURAI' ||
+      alliesNear.some((a) => a.jobId === 'HERO' || a.jobId === 'KNIGHT' || a.jobId === 'PALADIN');
     const hasBard =
       hero.jobId === 'BARD' ||
-      alliesNear.some((a) => a.jobId === 'BARD');
+      hero.jobId === 'DANCER' ||
+      alliesNear.some((a) => a.jobId === 'BARD' || a.jobId === 'DANCER');
     const hasFortune =
       hero.jobId === 'FORTUNE_TELLER' ||
       alliesNear.some((a) => a.jobId === 'FORTUNE_TELLER');
@@ -3052,11 +3409,24 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
       setAlert(state, `🌙 占い師${hero.name}の星占：コンパス起動（魔王は【${dir}】）！`, 'GOLD', 4.5);
     }
 
+    // 錬金術師の自動調合（30秒ごとにポーション・爆弾・聖水のいずれかを自動生成！）
+    if (
+      hero.jobId === 'ALCHEMIST' &&
+      secondTick &&
+      Math.floor(state.elapsedSec) > 0 &&
+      Math.floor(state.elapsedSec) % 30 === 0 &&
+      hero.items.length < 2
+    ) {
+      const crafted = pickRandom<ItemType>(['POTION', 'BOMB', 'HOLY_WATER']);
+      hero.items.push(crafted);
+      addLog(state, hero.id, 'INSPECT', `⚗️ 錬金調合成功！【${ITEM_META[crafted].name}】を作り出しました！`);
+    }
+
     const inAnyActiveCombat = state.enemies.some(
       (e) => e.hp > 0 && e.inCombat && manhattanDist(hero.position, e.position) <= 3
     );
 
-    if (hero.jobId === 'PRIEST' && hero.mp > 0 && !inAnyActiveCombat) {
+    if ((hero.jobId === 'PRIEST' || hero.jobId === 'PALADIN') && hero.mp > 0 && !inAnyActiveCombat) {
       const injured = [hero, ...alliesNear].find((a) => a.hp < a.maxHp * 0.72 || a.poisonTicks > 0);
       if (injured && hero.actionCooldown <= 0) {
         hero.mp -= 1;

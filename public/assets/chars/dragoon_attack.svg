@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+
+    <filter id="vol3d_char" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.2" specularConstant="0.58" specularExponent="20" lighting-color="#fff4de" result="specRaw">
+        <fePointLight x="-40" y="-75" z="195"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#1c0f0a" flood-opacity="0.32" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="litFigurine"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4.2" flood-color="#09070d" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="char3d_ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#09060d" stop-opacity="0.62"/>
+      <stop offset="65%" stop-color="#09060d" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#09060d" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="sk_dragoon" cx="58%" cy="42%" r="58%"><stop offset="0%" stop-color="#fff1e0"/><stop offset="68%" stop-color="#fbd2ae"/><stop offset="100%" stop-color="#e5ae85"/></radialGradient>
+    <linearGradient id="hr_dragoon" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient>
+    <linearGradient id="ey_dragoon" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fef08a"/></linearGradient>
+    <linearGradient id="tu_dragoon" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="35%" stop-color="#1d4ed8"/><stop offset="100%" stop-color="#1e3a8a"/></linearGradient>
+    <linearGradient id="cp_dragoon" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#be123c"/><stop offset="100%" stop-color="#881337"/></linearGradient>
+  </defs>
+  <ellipse cx="128" cy="229" rx="50" ry="13" fill="url(#char3d_ground)"/>
+  <g filter="url(#vol3d_char)" transform="translate(8,0) rotate(5 128 150)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M104 134 C72 140 44 166 42 198 C56 188 74 192 94 186 L120 172 Z" fill="url(#cp_dragoon)" stroke="#3f271e" stroke-width="3.6"/>
+    <path d="M104 176 L92 206 L108 212 L120 182 Z" fill="#3f3f46" stroke="#3f271e" stroke-width="3.4"/>
+    <path d="M132 176 L146 208 L130 214 L120 182 Z" fill="#3f3f46" stroke="#3f271e" stroke-width="3.4"/>
+    <path d="M88 198 L112 204 L108 224 L84 220 Z" fill="#78350f" stroke="#3f271e" stroke-width="3.4"/>
+    <path d="M126 202 L152 200 L158 224 L128 226 Z" fill="#78350f" stroke="#3f271e" stroke-width="3.4"/>
+    <path d="M98 140 L76 164 L88 174 L108 154 Z" fill="url(#tu_dragoon)" stroke="#3f271e" stroke-width="3.4"/>
+    <circle cx="80" cy="170" r="8" fill="url(#sk_dragoon)" stroke="#3f271e" stroke-width="3"/>
+    <path d="M96 132 L148 132 L156 184 L124 190 L92 182 Z" fill="url(#tu_dragoon)" stroke="#3f271e" stroke-width="3.6"/>
+    <path d="M102 134 L128 156 L146 134 M94 176 L154 178" fill="none" stroke="#e2e8f0" stroke-width="3.5"/>
+    <rect x="94" y="158" width="58" height="10" rx="3" fill="#78350f" stroke="#3f271e" stroke-width="2.8"/>
+    <rect x="122" y="156" width="12" height="14" rx="2" fill="#e2e8f0" stroke="#3f271e" stroke-width="2.4"/>
+    <path d="M138 140 L162 154 L154 166 L132 154 Z" fill="url(#tu_dragoon)" stroke="#3f271e" stroke-width="3.4"/>
+    <circle cx="160" cy="158" r="8" fill="url(#sk_dragoon)" stroke="#3f271e" stroke-width="3"/>
+    <g transform="translate(166, 152) rotate(-32)"><line x1="-8" y1="34" x2="18" y2="-66" stroke="#1e3a8a" stroke-width="6"/><polygon points="22,-80 30,-44 4,-48" fill="#38bdf8" stroke="#3f271e" stroke-width="3"/></g>
+    <path d="M150 94 Q214 124 198 196" fill="none" stroke="#fef08a" stroke-width="7" opacity="0.85"/>
+    <path d="M76 86 C66 98 68 118 82 126 L152 122 C164 106 164 82 152 68 Z" fill="url(#hr_dragoon)" stroke="#3f271e" stroke-width="3.6"/>
+    <ellipse cx="86" cy="100" rx="9" ry="11" fill="url(#sk_dragoon)" stroke="#3f271e" stroke-width="3.2"/>
+    <path d="M88 64 C92 42 154 42 162 68 C168 88 164 114 148 124 C132 132 104 128 92 114 C84 102 84 82 88 64 Z" fill="url(#sk_dragoon)" stroke="#3f271e" stroke-width="3.6"/>
+    <ellipse cx="106" cy="109" rx="7" ry="4" fill="#f48b8b" opacity="0.38"/>
+    <ellipse cx="154" cy="107" rx="5.5" ry="3.5" fill="#f48b8b" opacity="0.38"/>
+    <ellipse cx="118" cy="96" rx="10" ry="11.5" fill="#ffffff" stroke="#3f271e" stroke-width="2"/>
+    <ellipse cx="148" cy="95" rx="8.5" ry="11" fill="#ffffff" stroke="#3f271e" stroke-width="2"/>
+    <ellipse cx="120" cy="97" rx="7.2" ry="9" fill="url(#ey_dragoon)"/>
+    <ellipse cx="148" cy="96" rx="6" ry="8.5" fill="url(#ey_dragoon)"/>
+    <circle cx="120" cy="96" r="3.4" fill="#1c100d"/><circle cx="148" cy="95" r="2.8" fill="#1c100d"/>
+    <circle cx="116" cy="92" r="3" fill="#ffffff"/><circle cx="145" cy="91" r="2.5" fill="#ffffff"/>
+    <ellipse cx="132" cy="115" rx="7" ry="6" fill="#be123c" stroke="#3f271e" stroke-width="2.5"/>
+    <path d="M78 88 C74 50 100 34 128 34 C156 34 176 54 170 86 L158 76 L146 88 L134 72 L120 90 L106 74 L92 92 Z" fill="url(#hr_dragoon)" stroke="#3f271e" stroke-width="3.6"/>
+    <path d="M74 68 C82 26 164 26 168 68 L148 54 L124 32 L100 54 Z" fill="#0284c7" stroke="#3f271e" stroke-width="3.4"/>
+    
+  </g>
+</svg>

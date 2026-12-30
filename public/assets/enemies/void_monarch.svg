@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+
+    <filter id="vol3d_char" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.2" specularConstant="0.58" specularExponent="20" lighting-color="#fff4de" result="specRaw">
+        <fePointLight x="-40" y="-75" z="195"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#1c0f0a" flood-opacity="0.32" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="litFigurine"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4.2" flood-color="#09070d" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="char3d_ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#09060d" stop-opacity="0.62"/>
+      <stop offset="65%" stop-color="#09060d" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#09060d" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="eg_void_monarch" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7e22ce"/><stop offset="100%" stop-color="#090314"/></linearGradient>
+  </defs>
+  <ellipse cx="128" cy="226" rx="58" ry="14" fill="url(#char3d_ground)"/>
+  <g filter="url(#vol3d_char)" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="128" cy="128" r="96" fill="none" stroke="#fde047" stroke-width="7" stroke-dasharray="18 10"/>
+        <path d="M72 170 L32 224 L94 198 Z M184 170 L224 224 L162 198 Z M128 186 L128 238" stroke="#7e22ce" stroke-width="10"/>
+        <polygon points="128,32 204,128 128,216 52,128" fill="url(#eg_void_monarch)" stroke="#fde047" stroke-width="6"/>
+        <ellipse cx="128" cy="128" rx="44" ry="26" fill="#fff1f2" stroke="#f43f5e" stroke-width="5"/>
+        <ellipse cx="128" cy="128" rx="14" ry="24" fill="#f43f5e"/><ellipse cx="128" cy="128" rx="5" ry="18" fill="#09030f"/>
+        </g>
+</svg>

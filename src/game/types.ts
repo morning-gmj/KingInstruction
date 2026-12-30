@@ -67,6 +67,19 @@ export type EnemySpriteId =
   | 'abyss_wyrm'
   | 'death_emperor'
   | 'chaos_golem'
+  | 'goblin_mage'
+  | 'slime_king_jr'
+  | 'harpy'
+  | 'lizardman'
+  | 'basilisk'
+  | 'treant'
+  | 'dullahan'
+  | 'banshee'
+  | 'ifrit'
+  | 'leviathan'
+  | 'valkyrie_dark'
+  | 'rainbow_carbuncle'
+  | 'void_monarch'
   | 'demon_lord';
 
 export type TrapKind = 'SNARE' | 'POISON' | 'TELEPORT' | 'WIND';
@@ -158,7 +171,7 @@ export const RARITY_META: Record<HeroRarity, RarityMeta> = {
   },
 };
 
-/** 全16職プレイアブル実装！ */
+/** 全24職プレイアブル実装！ */
 export type JobId =
   | 'HERO'
   | 'WARRIOR'
@@ -175,7 +188,15 @@ export type JobId =
   | 'HUNTER'
   | 'NINJA'
   | 'MERCHANT'
-  | 'FORTUNE_TELLER';
+  | 'FORTUNE_TELLER'
+  | 'PALADIN'
+  | 'DARK_KNIGHT'
+  | 'DRAGOON'
+  | 'ALCHEMIST'
+  | 'NECROMANCER'
+  | 'SAMURAI'
+  | 'DANCER'
+  | 'ENGINEER';
 
 export type AnyJobId = JobId;
 
@@ -260,7 +281,7 @@ export type HeroCommand = 'EXPLORE' | 'INSPECT' | 'REST' | 'REGROUP' | 'MOVE_TO_
 
 export type FormationMode = 'SOLO' | 'ONE_FIVE' | 'DUOS' | 'TRIOS' | 'CUSTOM';
 
-/** 消耗品アイテム（最大2〜3枠・自動使用） */
+/** 消耗品アイテム（全14種・自動使用） */
 export type ItemType =
   | 'POTION'
   | 'BOMB'
@@ -271,9 +292,13 @@ export type ItemType =
   | 'STAR_MAP'
   | 'POWER_DRINK'
   | 'REVIVE_FEATHER'
-  | 'WARP_CRYSTAL';
+  | 'WARP_CRYSTAL'
+  | 'HOLY_WATER'
+  | 'SPEED_FEATHER'
+  | 'MIRROR_SHIELD'
+  | 'EXP_TOME';
 
-/** 武装パワーアップ装備アイテム（全18種！レア敵や宝箱で伝説級を入手！） */
+/** 武装パワーアップ装備アイテム（全26種！レア敵や宝箱で伝説級を入手！） */
 export type EquipItemType =
   | 'HOLY_SWORD'
   | 'AEGIS_SHIELD'
@@ -292,7 +317,15 @@ export type EquipItemType =
   | 'SAGE_ROBE'
   | 'LUCKY_DICE'
   | 'VAMPIRE_FANG'
-  | 'DRAGON_HEART';
+  | 'DRAGON_HEART'
+  | 'SUN_BLADE'
+  | 'MOON_BOW'
+  | 'FROST_ARMOR'
+  | 'THUNDER_SPEAR'
+  | 'CHAOS_GRIMOIRE'
+  | 'ANGEL_HALO'
+  | 'BERSERK_RING'
+  | 'ROYAL_SCEPTER';
 
 export type AnyItemType = ItemType | EquipItemType;
 
@@ -389,6 +422,34 @@ export const ITEM_META: Record<ItemType, ItemMeta> = {
     emoji: '🔮',
     desc: 'SOSの味方の元へ瞬間ワープして救援する！',
     spriteKey: 'warp_crystal',
+  },
+  HOLY_WATER: {
+    type: 'HOLY_WATER',
+    name: '浄化の聖水',
+    emoji: '💧',
+    desc: '毒・弱気解除＆戦闘中の強敵に聖なる大ダメージ！',
+    spriteKey: 'holy_water',
+  },
+  SPEED_FEATHER: {
+    type: 'SPEED_FEATHER',
+    name: '疾風の聖羽',
+    emoji: '🪽',
+    desc: '30秒間 移動＆攻撃速度+35%UP！',
+    spriteKey: 'speed_feather',
+  },
+  MIRROR_SHIELD: {
+    type: 'MIRROR_SHIELD',
+    name: '反射の鏡護符',
+    emoji: '🪞',
+    desc: '強敵戦で12秒間 被ダメージ70%軽減バリア展開！',
+    spriteKey: 'mirror_shield',
+  },
+  EXP_TOME: {
+    type: 'EXP_TOME',
+    name: '叡智の古書',
+    emoji: '📖',
+    desc: '入手即発動！大量EXP+145獲得で一気にレベルアップ！',
+    spriteKey: 'exp_tome',
   },
 };
 
@@ -644,6 +705,118 @@ export const EQUIP_META: Record<EquipItemType, EquipMeta> = {
     speedBonus: 0.05,
     bossMultBonus: 0.2,
     statText: 'HP+110 / 毎秒自動再生＆復活+1!!',
+  },
+  SUN_BLADE: {
+    type: 'SUN_BLADE',
+    name: '太陽剣ソルブレイド',
+    emoji: '☀️',
+    desc: '灼熱の太陽光を放ち魔王の闇を焼く神剣',
+    spriteKey: 'sun_blade',
+    atkBonus: 20,
+    defBonus: 3,
+    hpBonus: 32,
+    mpBonus: 1,
+    speedBonus: 0.06,
+    bossMultBonus: 0.26,
+    statText: '攻撃+20 / HP+32 / 対魔王+26%!!',
+  },
+  MOON_BOW: {
+    type: 'MOON_BOW',
+    name: '月光の神弓アルテミス',
+    emoji: '🌙',
+    desc: '銀月の矢を高速連射する伝説の神弓',
+    spriteKey: 'moon_bow',
+    atkBonus: 17,
+    defBonus: 2,
+    hpBonus: 26,
+    mpBonus: 2,
+    speedBonus: 0.18,
+    bossMultBonus: 0.22,
+    statText: '攻撃+17 / 速度+18% / 対魔王+22%!!',
+  },
+  FROST_ARMOR: {
+    type: 'FROST_ARMOR',
+    name: '氷結の聖甲冑',
+    emoji: '❄️',
+    desc: '永久凍土の結晶で鍛えられた鉄壁の鎧',
+    spriteKey: 'frost_armor',
+    atkBonus: 3,
+    defBonus: 13,
+    hpBonus: 78,
+    mpBonus: 1,
+    speedBonus: 0,
+    bossMultBonus: 0.14,
+    statText: '防御+13 / 最大HP+78 / 対魔王+14%',
+  },
+  THUNDER_SPEAR: {
+    type: 'THUNDER_SPEAR',
+    name: '雷神槍グングニル',
+    emoji: '⚡',
+    desc: '必中の雷光を纏う神代の魔槍',
+    spriteKey: 'thunder_spear',
+    atkBonus: 22,
+    defBonus: 2,
+    hpBonus: 30,
+    mpBonus: 1,
+    speedBonus: 0.12,
+    bossMultBonus: 0.28,
+    statText: '攻撃+22 / 速度+12% / 対魔王+28%!!',
+  },
+  CHAOS_GRIMOIRE: {
+    type: 'CHAOS_GRIMOIRE',
+    name: '深淵の禁書グリモワール',
+    emoji: '📕',
+    desc: '禁断の破壊魔術を宿す異界の魔導書',
+    spriteKey: 'chaos_grimoire',
+    atkBonus: 19,
+    defBonus: 4,
+    hpBonus: 28,
+    mpBonus: 6,
+    speedBonus: 0.08,
+    bossMultBonus: 0.28,
+    statText: '攻撃+19 / MP+6 / 対魔王+28%!!',
+  },
+  ANGEL_HALO: {
+    type: 'ANGEL_HALO',
+    name: '熾天使の聖輪',
+    emoji: '😇',
+    desc: '天界の再生と蘇生を授ける黄金の光輪',
+    spriteKey: 'angel_halo',
+    atkBonus: 6,
+    defBonus: 10,
+    hpBonus: 68,
+    mpBonus: 3,
+    speedBonus: 0.06,
+    bossMultBonus: 0.18,
+    statText: '防御+10 / HP+68 / 毎秒再生＆復活+1!!',
+  },
+  BERSERK_RING: {
+    type: 'BERSERK_RING',
+    name: '狂戦士の紅指輪',
+    emoji: '💍',
+    desc: '絶大な攻撃力とHP吸収を宿す真紅の指輪',
+    spriteKey: 'berserk_ring',
+    atkBonus: 24,
+    defBonus: 0,
+    hpBonus: 24,
+    mpBonus: 0,
+    speedBonus: 0.14,
+    bossMultBonus: 0.24,
+    statText: '攻撃+24 / 与ダメ25%HP吸収!!',
+  },
+  ROYAL_SCEPTER: {
+    type: 'ROYAL_SCEPTER',
+    name: '王家の神聖笏',
+    emoji: '👑',
+    desc: '歴代国王の威光が宿る究極の対魔王神器',
+    spriteKey: 'royal_scepter',
+    atkBonus: 16,
+    defBonus: 11,
+    hpBonus: 60,
+    mpBonus: 4,
+    speedBonus: 0.1,
+    bossMultBonus: 0.34,
+    statText: '全ステ大幅UP / 対魔王+34%!!',
   },
 };
 
@@ -940,6 +1113,29 @@ export interface GameResult {
   heroBadges: Record<string, string>;
 }
 
+export type ReadinessTier = 'HOPELESS' | 'RISKY' | 'EVEN' | 'ADVANTAGE';
+
+export interface DemonLordAssessment {
+  tier: ReadinessTier;
+  /** 現在のパーティ戦力 / 魔王戦力 の推定比率（1.0付近で互角） */
+  ratio: number;
+  /** 勇者たちの肌感覚ラベル（例: 「まだ厳しい…」「互角！」「勝機あり！」） */
+  label: string;
+  /** 次に取るべき行動の短いヒント */
+  shortHint: string;
+  lastSpokenAt: number;
+  lastSpokenTier: ReadinessTier | null;
+}
+
+/** 強くなるほど人間離れしていく魔王5形態の名称 */
+export const DEMON_LORD_FORM_NAMES = [
+  '人型・若き魔皇',
+  '半魔覚醒・黒翼魔人',
+  '異形化・四腕炎獄魔獣',
+  '深淵怪物・多眼闇龍神',
+  '超越異形神・虚無の宇宙眼',
+] as const;
+
 export interface GameState {
   phase: GamePhase;
   mapPattern: MapPattern;
@@ -984,6 +1180,8 @@ export interface GameState {
   nextDemonEventAt: number;
   /** 発生中の魔王イベント通知バナー */
   demonLordEventBanner: DemonLordEventBanner | null;
+  /** 現在のパーティ戦力と魔王を比較した勝算の見立て（勇者セリフと連動！） */
+  bossAssessment: DemonLordAssessment;
   ancientBlessingStacks: number;
   bossBattle: BossBattleState | null;
   result: GameResult | null;

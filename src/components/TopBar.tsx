@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { getDemonLordSpriteUrl } from '../game/assets';
 import { tileIdx } from '../game/mapGenerator';
 import {
+  DEMON_LORD_FORM_NAMES,
   GameState,
   MAX_DUNGEON_LEVEL,
   SEEN_VISITED,
@@ -39,7 +40,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   const totalCount = state.heroes.length;
   const demonPower = Math.round(state.demonLordPower);
   const isDemonDanger = demonPower >= 175;
-  const awakeRoman = ['I', 'II', 'III', 'IV', 'V'][Math.min(4, Math.max(0, state.demonLordAwakening - 1))];
+  const awakeIdx = Math.min(4, Math.max(0, state.demonLordAwakening - 1));
+  const awakeRoman = ['I', 'II', 'III', 'IV', 'V'][awakeIdx];
+  const awakeFormName = DEMON_LORD_FORM_NAMES[awakeIdx];
   const demonBarPct = Math.min(100, Math.max(8, Math.round(((demonPower - 100) / 200) * 100)));
 
   // 100×100 超ミニマップの軽量 Canvas 描画（44×44px）
@@ -126,7 +129,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               ? 'bg-red-950/55 border-rose-500/80 animate-pulse'
               : 'bg-purple-950/45 border-purple-500/50'
           }`}
-          title="時間が経つほど魔王が強大化し見た目も進化します！早く発見するほど有利！"
+          title={`現在: 第${awakeRoman}形態【${awakeFormName}】— 強くなるほど人間離れした姿へ変化します！`}
         >
           <div className="relative w-7 h-7 rounded-md bg-black/70 border border-purple-400/70 flex items-center justify-center shrink-0 overflow-hidden">
             <img

@@ -5,7 +5,7 @@ import {
   getItemSpriteUrl,
   resolveHeroActionPose,
 } from '../game/assets';
-import { EQUIP_META, GameState } from '../game/types';
+import { DEMON_LORD_FORM_NAMES, EQUIP_META, GameState } from '../game/types';
 import { HeroSprite } from './HeroSprite';
 
 interface BossBattleViewProps {
@@ -32,6 +32,7 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
   const discoverer = state.heroes.find((h) => h.id === boss.discoveredByHeroId);
   const visualForm = Math.min(5, Math.max(1, state.demonLordAwakening + (boss.bossPhase - 1)));
   const visualFormRoman = ['I', 'II', 'III', 'IV', 'V'][visualForm - 1];
+  const visualFormName = DEMON_LORD_FORM_NAMES[visualForm - 1];
 
   return (
     <div className="relative flex-1 flex flex-col overflow-hidden bg-dungeon-950">
@@ -94,8 +95,8 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
             alt={boss.bossName}
             className="relative w-44 h-44 object-contain mx-auto drop-shadow-[0_0_32px_rgba(192,38,211,0.95)] animate-floatSlow transition-all duration-500"
           />
-          <span className="absolute top-1 -right-8 px-1.5 py-0.5 rounded bg-fuchsia-700 border border-fuchsia-300 text-white text-[9px] font-black shadow">
-            第{visualFormRoman}形態
+          <span className="absolute top-1 -right-10 px-1.5 py-0.5 rounded bg-fuchsia-700 border border-fuchsia-300 text-white text-[8.5px] font-black shadow whitespace-nowrap">
+            第{visualFormRoman}形態·{visualFormName.split('・')[0]}
           </span>
           {boss.timedOut && (
             <span className="absolute top-7 -right-8 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black shadow">
