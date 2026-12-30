@@ -1365,10 +1365,15 @@ function triggerEncounterEvent(
 }
 
 function dispatchNearbyRescuers(state: GameState, sosHero: Hero): void {
+  const isStrongHuntSos = Boolean(
+    sosHero.sosReason &&
+      (sosHero.sosReason.includes('強敵') || sosHero.sosReason.includes('災厄'))
+  );
+  const maxHelpers = isStrongHuntSos ? 3 : 2;
   let alreadyAssisting = state.heroes.filter(
     (h) => h.hp > 0 && h.assistingHeroId === sosHero.id
   ).length;
-  if (alreadyAssisting >= 2) return;
+  if (alreadyAssisting >= maxHelpers) return;
 
   const candidates = state.heroes
     .filter((other) => {
@@ -1378,14 +1383,20 @@ function dispatchNearbyRescuers(state: GameState, sosHero: Hero): void {
       if (other.assistingHeroId) return false;
       if (other.hp / other.maxHp < 0.45) return false;
       const sameSquad = other.squadId !== null && other.squadId === sosHero.squadId;
-      const noticeRange =
+      const isDutyHero =
         sameSquad ||
         other.trait === 'TEAM_PLAYER' ||
         other.jobId === 'KNIGHT' ||
+        other.jobId === 'PALADIN' ||
         other.jobId === 'PRIEST' ||
-        other.jobId === 'HERO'
-          ? 28
-          : 18;
+        other.jobId === 'HERO';
+      const noticeRange = isStrongHuntSos
+        ? isDutyHero
+          ? 42
+          : 34
+        : isDutyHero
+        ? 28
+        : 20;
       return manhattanDist(other.position, sosHero.position) <= noticeRange;
     })
     .sort(
@@ -1395,7 +1406,7 @@ function dispatchNearbyRescuers(state: GameState, sosHero: Hero): void {
     );
 
   for (const helper of candidates) {
-    if (alreadyAssisting >= 2) break;
+    if (alreadyAssisting >= maxHelpers) break;
     const path = findPathKnownMazeBFS(state.maze, helper.position, sosHero.position, 2800);
     if (path.length === 0) continue;
 
@@ -1406,8 +1417,22 @@ function dispatchNearbyRescuers(state: GameState, sosHero: Hero): void {
     helper.moveProgress = 0;
     alreadyAssisting += 1;
 
-    addLog(state, helper.id, 'INFO', `🏃 ${sosHero.name}のSOSに気づいた！今すぐ助けに向かうぞ！！`);
-    setAlert(state, `🏃 ${helper.name}が${sosHero.name}のSOSに気づき自律援護へ急行！`, 'GOLD', 4.5);
+    addLog(
+      state,
+      helper.id,
+      'INFO',
+      isStrongHuntSos
+        ? `🏃 ${sosHero.name}の強敵SOSを受信！加勢して一緒にぶっ倒すぞ！！`
+        : `🏃 ${sosHero.name}のSOSに気づいた！今すぐ助けに向かうぞ！！`
+    );
+    setAlert(
+      state,
+      isStrongHuntSos
+        ? `⚔️ ${helper.name}が${sosHero.name}の強敵SOSに応答！共闘討伐へ急行中！`
+        : `🏃 ${helper.name}が${sosHero.name}のSOSに気づき自律援護へ急行！`,
+      'GOLD',
+      4.5
+    );
   }
 }
 
@@ -1552,9 +1577,30 @@ function engageEnemyWithHero(state: GameState, hero: Hero, enemy: EnemyEntity): 
     rallyNearbySquadToEnemy(state, hero, enemy);
     triggerEncounterEvent(state, hero, enemy, isAmbush);
   }
+
+  // 強敵・災厄級・高ティア敵との遭遇時に味方が少ないときは即座にSOSを出して仲間を呼ぶ！
+  if ((enemy.isStrong || enemy.isCalamity || enemy.tier >= 3) && !hero.isSos) {
+    const nearbyAlliesCount = getAlliesNearby(state, enemy.position, 3, hero.id).length;
+    if (nearbyAlliesCount < 2) {
+      const reasonTag = enemy.isCalamity
+        ? `災厄級【${enemy.name}】討伐SOS`
+        : `強敵【${enemy.name}】共闘SOS`;
+      triggerSos(state, hero, reasonTag);
+      addLog(
+        state,
+        hero.id,
+        'SOS',
+        `🆘 強敵【${enemy.name}】と交戦開始！1人じゃ厳しい、みんな駆けつけて一緒に倒そう！！`
+      );
+    }
+  }
 }
 
-/** 強い敵が視界（壁遮蔽込み）に入ったら遭遇前に逃げる自律回避判定 */
+/**
+ * 強い敵が視界（壁遮蔽込み）に入ったときの自律判断：
+ * - 近くに援軍に来られる仲間がいれば「SOSを出して仲間を呼び、合流して一緒に倒す」！
+ * - 孤立している／HPが低い／慎重派なら「遭遇前に逃げる」！
+ */
 function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
   if (
     hero.hp <= 0 ||
@@ -1579,21 +1625,102 @@ function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
   if (!scaryEnemy) return false;
   recordSeenEnemy(state, scaryEnemy.spriteId);
 
-  const alliesCloseCount = getAlliesNearby(state, hero.position, 4, hero.id).length;
+  const alliesClose = getAlliesNearby(state, hero.position, 4, hero.id);
+  const alliesCloseCount = alliesClose.length;
+
+  // すでに強敵発見SOSを出して仲間を待っている場合の連携挙動！
+  if (hero.isSos && hero.sosReason?.includes('強敵')) {
+    if (alliesCloseCount >= 1) {
+      // 仲間が駆けつけた！一緒に突撃して強敵を討伐する！
+      hero.path = findPathKnownMazeBFS(state.maze, hero.position, scaryEnemy.position, 600);
+      hero.aiState = 'EXPLORING';
+      hero.actionCooldown = 0.2;
+      addLog(
+        state,
+        hero.id,
+        'COMBAT',
+        `⚔️ ${alliesClose[0].name}が来てくれた！みんなで強敵【${scaryEnemy.name}】を囲んで倒すぞ！！`
+      );
+      return false;
+    }
+    const waited = state.elapsedSec - (hero.sosSince ?? state.elapsedSec);
+    if (waited < 16) {
+      // 援軍が到着するまで安全距離を保って待機・牽制！
+      hero.moveTarget = null;
+      hero.moveProgress = 0;
+      hero.path = [];
+      hero.actionCooldown = 1.4;
+      return true;
+    }
+    // 一定時間待っても誰も来なければ安全に離脱
+    hero.isSos = false;
+    hero.sosReason = null;
+  }
+
+  // 援軍に駆けつけられる健康な仲間が34マス以内にいるかチェック
+  const potentialHelpers = state.heroes.filter(
+    (other) =>
+      other.id !== hero.id &&
+      other.hp > other.maxHp * 0.45 &&
+      !other.isSos &&
+      other.aiState !== 'COMBAT' &&
+      other.trappedUntil <= state.elapsedSec &&
+      manhattanDist(other.position, hero.position) <= 34
+  );
+
+  // 仲間を呼んで一緒に倒す判断（HP十分＆駆けつけ可能な仲間がいるとき！）
+  if (alliesCloseCount === 0 && potentialHelpers.length >= 1 && hero.hp >= hero.maxHp * 0.52) {
+    const isFighter =
+      hero.jobId === 'HERO' ||
+      hero.jobId === 'WARRIOR' ||
+      hero.jobId === 'KNIGHT' ||
+      hero.jobId === 'PALADIN' ||
+      hero.jobId === 'DARK_KNIGHT' ||
+      hero.jobId === 'DRAGOON' ||
+      hero.jobId === 'SAMURAI' ||
+      hero.jobId === 'MARTIAL_ARTIST';
+    const callAlliesProb =
+      (isFighter ? 0.62 : 0.46) +
+      (potentialHelpers.length >= 2 ? 0.16 : 0) +
+      (hero.trait === 'TEAM_PLAYER' ? 0.2 : 0) +
+      (hero.trait === 'AGGRESSIVE' ? 0.14 : 0) +
+      (hero.trait === 'CAUTIOUS' ? -0.18 : 0) +
+      (hero.rarity === 'SSR' || hero.rarity === 'SR' ? 0.1 : -0.06) +
+      (hero.mental < 40 ? -0.22 : 0);
+
+    if (Math.random() < clamp(callAlliesProb, 0.2, 0.88)) {
+      const tag = scaryEnemy.isCalamity
+        ? `災厄級【${scaryEnemy.name}】発見・共闘要請`
+        : `強敵【${scaryEnemy.name}】発見・共闘要請`;
+      triggerSos(state, hero, tag);
+      hero.moveTarget = null;
+      hero.moveProgress = 0;
+      hero.path = [];
+      hero.actionCooldown = 1.8;
+      addLog(
+        state,
+        hero.id,
+        'SOS',
+        `🆘 強敵【${scaryEnemy.name}】を発見！逃げるだけじゃ進めない、みんな来て一緒に倒そう！！`
+      );
+      return true;
+    }
+  }
+
   const isSquishy =
     hero.jobId === 'MAGE' ||
     hero.jobId === 'PRIEST' ||
     hero.jobId === 'SCHOLAR' ||
     hero.jobId === 'BARD';
   const fleeOnSightProb =
-    (isSquishy ? 0.68 : 0.38) +
-    (scaryEnemy.isCalamity ? 0.35 : 0) +
+    (isSquishy ? 0.64 : 0.36) +
+    (scaryEnemy.isCalamity ? 0.3 : 0) +
     (hero.rarity === 'C' ? 0.22 : hero.rarity === 'SSR' ? -0.18 : 0) +
     (hero.trait === 'CAUTIOUS' ? 0.28 : 0) +
     (hero.trait === 'AGGRESSIVE' ? -0.22 : 0) +
     (hero.mental < 45 ? 0.25 : 0) +
     (hero.hp / hero.maxHp < 0.72 ? 0.25 : 0) +
-    (alliesCloseCount === 0 ? 0.22 : -0.14 * alliesCloseCount) -
+    (alliesCloseCount === 0 ? 0.2 : -0.16 * alliesCloseCount) -
     hero.equips.length * 0.08;
 
   if (Math.random() >= clamp(fleeOnSightProb, 0.12, 0.94)) return false;
@@ -2267,11 +2394,15 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
     const soloStrongThreat = enemy.isStrong && fighters.length === 1 && hpRatio < 0.6;
     const retreatThreshold = clamp(baseRetreatHp + traitAdj + mentalAdj, 0.2, 0.68);
 
+    const backupIncoming = state.heroes.some(
+      (other) => other.hp > 0 && other.assistingHeroId === hero.id
+    );
     if (hpRatio <= retreatThreshold || soloStrongThreat || (hero.mental < 26 && Math.random() < 0.35)) {
       const retreatProb =
         (hpRatio <= 0.24 ? 0.56 : 0.32) +
         (soloStrongThreat ? 0.14 : 0) +
         (fighters.length >= 2 ? -0.25 : 0) +
+        (backupIncoming && hpRatio > 0.34 ? -0.24 : 0) +
         (hero.trait === 'CAUTIOUS' ? 0.15 : 0) +
         (hero.trait === 'AGGRESSIVE' ? -0.14 : 0);
 
@@ -3558,14 +3689,57 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
         hero.path = [];
       } else {
         hero.aiState = 'ASSISTING';
-        if (manhattanDist(hero.position, sosTarget.position) <= 1) {
-          if (sosTarget.trappedUntil > state.elapsedSec) {
+        const distToSos = manhattanDist(hero.position, sosTarget.position);
+        if (distToSos <= 3) {
+          if (distToSos <= 1 && sosTarget.trappedUntil > state.elapsedSec) {
             sosTarget.trappedUntil = 0;
             sosTarget.aiState = 'EXPLORING';
             resolveRescue(state, sosTarget, `${hero.name}の駆けつけ救出`);
             continue;
           }
-          if (!samePos(hero.position, sosTarget.position)) {
+          // 強敵SOSへの援軍が到着したら、周囲の強敵へ全員で突撃して一緒に倒す！
+          const nearbyTargetEnemy = state.enemies.find(
+            (e) =>
+              e.hp > 0 &&
+              (e.isStrong || e.isCalamity || e.tier >= 3 || e.inCombat) &&
+              manhattanDist(e.position, sosTarget.position) <= 7
+          );
+          if (nearbyTargetEnemy) {
+            hero.path = findPathKnownMazeBFS(
+              state.maze,
+              hero.position,
+              nearbyTargetEnemy.position,
+              800
+            );
+            if (sosTarget.aiState !== 'COMBAT' && sosTarget.path.length === 0) {
+              sosTarget.path = findPathKnownMazeBFS(
+                state.maze,
+                sosTarget.position,
+                nearbyTargetEnemy.position,
+                800
+              );
+              addLog(
+                state,
+                hero.id,
+                'COMBAT',
+                `⚔️ 援軍到着！${sosTarget.name}と一緒に【${nearbyTargetEnemy.name}】を討伐するぞ！！`
+              );
+            }
+          } else if (
+            sosTarget.sosReason?.includes('発見・共闘要請') &&
+            sosTarget.aiState !== 'COMBAT' &&
+            sosTarget.trappedUntil <= state.elapsedSec
+          ) {
+            // 強敵がすでにいなくなっていればSOS解除して探索復帰
+            sosTarget.isSos = false;
+            sosTarget.sosReason = null;
+            hero.assistingHeroId = null;
+            hero.aiState = 'EXPLORING';
+            hero.path = [];
+            continue;
+          } else if (distToSos > 1) {
+            hero.path = findPathKnownMazeBFS(state.maze, hero.position, sosTarget.position, 1200);
+          } else if (!samePos(hero.position, sosTarget.position)) {
             hero.path = [{ ...sosTarget.position }];
           }
         } else if (hero.path.length === 0) {
