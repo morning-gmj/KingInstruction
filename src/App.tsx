@@ -4,6 +4,7 @@ import { BossIntroCutscene } from './components/BossIntroCutscene';
 import { CastleGateIntro } from './components/CastleGateIntro';
 import { CollectionModal } from './components/CollectionModal';
 import { CommandBar } from './components/CommandBar';
+import { EndingScreen } from './components/EndingScreen';
 import { LineupScreen } from './components/LineupScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { MapOverlayModal } from './components/MapOverlayModal';
@@ -13,26 +14,33 @@ import { PhoneFrame } from './components/PhoneFrame';
 import { ResultScreen } from './components/ResultScreen';
 import { TopBar } from './components/TopBar';
 import {
+  applySquadSeparators,
   cancelKingRally,
   castKingEncourage,
   castKingRally,
   castKingRescue,
   createLobbyState,
+  detectFormationPreset,
   issueBasicCommand,
   issueMapTapMove,
+  presetToSeparators,
+  reorderHeroesInState,
+  separatorsToSquadIds,
   setPartyFormation,
   startExpedition,
   tickGame,
 } from './game/engine';
 import {
+  buildNextLevelPartyDraft,
   generateRandomPartyDraft,
-  MVP_JOB_IDS,
   pickRandomHeroName,
+  recruitSingleRandomHero,
 } from './game/jobs';
 import {
   loadProgression,
   ProgressionData,
   recordMatchIntoProgression,
+  resetDungeonLevelProgress,
 } from './game/progression';
 import { BgmTrack, soundEngine } from './game/sound';
 import {
@@ -41,18 +49,32 @@ import {
   GridPos,
   HeroCommand,
   MapPattern,
+  MAX_DUNGEON_LEVEL,
   PartyMemberDraft,
 } from './game/types';
 
 export const App: React.FC = () => {
-  const [partyDraft, setPartyDraft] = useState<PartyMemberDraft[]>(() =>
-    generateRandomPartyDraft()
+  const [partyDraft, setPartyDraft] = useState<Array<PartyMemberDraft | null>>(() =>
+    generateRandomPartyDraft(true)
   );
-  const [preferredFormation, setPreferredFormation] = useState<FormationMode>('DUOS');
+  const [preferredFormation, setPreferredFormation] = useState<FormationMode>('SOLO');
+  const [squadSeparators, setSquadSeparators] = useState<boolean[]>(() =>
+    presetToSeparators('SOLO')
+  );
   const [progression, setProgression] = useState<ProgressionData>(() => loadProgression());
-  const [selectedDungeonLevel, setSelectedDungeonLevel] = useState<number>(() =>
-    loadProgression().maxUnlockedLevel
-  );
+  const [selectedLevelByMode, setSelectedLevelByMode] = useState<Record<MapPattern, number>>(() => {
+    const p = loadProgression();
+    return {
+      NORMAL: Math.min(MAX_DUNGEON_LEVEL, p.maxUnlockedLevelByMode.NORMAL),
+      HARD: Math.min(MAX_DUNGEON_LEVEL, p.maxUnlockedLevelByMode.HARD),
+    };
+  });
+  const [carryOverNotice, setCarryOverNotice] = useState<{
+    carriedCount: number;
+    recruitedCount: number;
+  } | null>(null);
+  /** 魔王城レベルアップ時の解雇可能回数（1回まで制限！） */
+  const [dismissRemaining, setDismissRemaining] = useState<number>(0);
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [lastMatchUnlock, setLastMatchUnlock] = useState<{
     newUnlockedLevel: boolean;
@@ -60,23 +82,27 @@ export const App: React.FC = () => {
   } | null>(null);
   const [showGateIntro, setShowGateIntro] = useState(false);
   const [showBossIntro, setShowBossIntro] = useState(false);
+  const [followSignal, setFollowSignal] = useState(0);
   const [bgmMuted, setBgmMuted] = useState(false);
   const [gameState, setGameState] = useState<GameState>(() => {
     const prog = loadProgression();
-    const initialDraft = generateRandomPartyDraft();
+    const initialDraft = generateRandomPartyDraft(true);
     return createLobbyState(
-      'BALANCED',
+      'NORMAL',
       false,
       initialDraft.map((d) => d.jobId),
-      'DUOS',
-      prog.maxUnlockedLevel,
+      'SOLO',
+      prog.maxUnlockedLevelByMode.NORMAL,
       prog,
       initialDraft
     );
   });
   const prevPhaseRef = useRef<GameState['phase']>('LOBBY');
 
-  // EXPLORING -> BOSS_BATTLE でカットシーン、RESULT 遷移時にやりこみ図鑑＆レベル解放を記録！
+  const currentMapPattern = gameState.mapPattern;
+  const selectedDungeonLevel = selectedLevelByMode[currentMapPattern] ?? 1;
+
+  // EXPLORING -> BOSS_BATTLE でカットシーン、RESULT 遷移時にやりこみ図鑑＆難易度別レベル解放を記録！
   useEffect(() => {
     if (prevPhaseRef.current === 'EXPLORING' && gameState.phase === 'BOSS_BATTLE') {
       setShowBossIntro(true);
@@ -89,6 +115,7 @@ export const App: React.FC = () => {
       setProgression((prevProg) => {
         const res = recordMatchIntoProgression(prevProg, {
           victory: gameState.result!.victory,
+          mapPattern: gameState.mapPattern,
           dungeonLevel: gameState.dungeonLevel,
           clearTimeSec: gameState.result!.clearTimeSec,
           rescueCount: gameState.result!.rescueCount,
@@ -107,6 +134,7 @@ export const App: React.FC = () => {
   }, [
     gameState.phase,
     gameState.result,
+    gameState.mapPattern,
     gameState.dungeonLevel,
     gameState.heroes,
     gameState.seenEnemySprites,
@@ -148,6 +176,8 @@ export const App: React.FC = () => {
       }
     } else if (gameState.phase === 'BOSS_BATTLE') {
       track = 'BOSS_BATTLE';
+    } else if (gameState.phase === 'ENDING') {
+      track = 'VICTORY';
     } else if (gameState.phase === 'RESULT') {
       track = gameState.result?.victory ? 'VICTORY' : 'DEFEAT';
     }
@@ -248,7 +278,28 @@ export const App: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [gameState.phase, showGateIntro, showBossIntro]);
 
+  const syncDraftWithSeparators = (
+    draft: Array<PartyMemberDraft | null>,
+    seps: boolean[]
+  ): Array<PartyMemberDraft | null> => {
+    const sqIds = separatorsToSquadIds(seps, draft.length);
+    return draft.map((m, idx) => (m ? { ...m, squadId: sqIds[idx] ?? null } : null));
+  };
+
+  const fillAnyVacantSlots = (
+    draft: Array<PartyMemberDraft | null>
+  ): PartyMemberDraft[] => {
+    const working: Array<PartyMemberDraft | null> = [...draft];
+    for (let i = 0; i < working.length; i++) {
+      if (!working[i]) {
+        working[i] = recruitSingleRandomHero(working, i);
+      }
+    }
+    return working as PartyMemberDraft[];
+  };
+
   const handleChangeMapPattern = (mapPattern: MapPattern) => {
+    soundEngine.playSeCommand();
     setGameState((prev) => ({ ...prev, mapPattern }));
   };
 
@@ -257,33 +308,123 @@ export const App: React.FC = () => {
   };
 
   const handleChangeDungeonLevel = (lv: number) => {
-    setSelectedDungeonLevel(lv);
-    // レベルごとに勇者一行＆名前をランダムに入れ替える！
-    setPartyDraft(generateRandomPartyDraft());
+    const clamped = Math.max(1, Math.min(MAX_DUNGEON_LEVEL, lv));
+    setSelectedLevelByMode((prev) => ({
+      ...prev,
+      [currentMapPattern]: clamped,
+    }));
   };
 
-  const handleCyclePartySlot = (slotIndex: number) => {
+  const handleResetDungeonLevel = () => {
+    soundEngine.playSeCommand();
+    const mode = gameState.mapPattern;
+    const nextProg = resetDungeonLevelProgress(progression, mode);
+    setProgression(nextProg);
+    setSelectedLevelByMode((prev) => ({ ...prev, [mode]: 1 }));
+    setCarryOverNotice(null);
+    const freshDraft = syncDraftWithSeparators(generateRandomPartyDraft(true), squadSeparators);
+    setPartyDraft(freshDraft);
+    setShowGateIntro(false);
+    setShowBossIntro(false);
+    const filled = fillAnyVacantSlots(freshDraft);
+    setGameState((prev) =>
+      createLobbyState(
+        mode,
+        prev.debugMode,
+        filled.map((d) => d.jobId),
+        preferredFormation,
+        1,
+        nextProg,
+        filled,
+        squadSeparators
+      )
+    );
+  };
+
+  /** トップ画面＆作戦会議の「再募集」：全メンバー6名を総入れ替え！ */
+  const handleRecruitAll = () => {
+    soundEngine.unlock();
+    soundEngine.playSeLevelUp();
+    setCarryOverNotice(null);
+    setPartyDraft(syncDraftWithSeparators(generateRandomPartyDraft(true), squadSeparators));
+  };
+
+  /** 個別解雇：魔王城レベルアップ時に1回まで制限！該当枠を空き枠にし、ランダム雇用可能にする */
+  const handleDismissMember = (slotIndex: number) => {
+    if (dismissRemaining <= 0) return;
+    soundEngine.playSeCommand();
+    setDismissRemaining((n) => Math.max(0, n - 1));
     setPartyDraft((prev) => {
       const next = [...prev];
-      const currentIdx = MVP_JOB_IDS.indexOf(next[slotIndex].jobId);
-      const nextJob = MVP_JOB_IDS[(currentIdx + 1) % MVP_JOB_IDS.length];
-      next[slotIndex] = { ...next[slotIndex], jobId: nextJob };
+      next[slotIndex] = null;
       return next;
     });
   };
 
-  const handleShuffleParty = () => {
-    setPartyDraft(generateRandomPartyDraft());
-  };
-
-  const handleSwapLineupOrder = (idxA: number, idxB: number) => {
+  /** 解雇した空き枠に新しい勇者をランダム雇用！ */
+  const handleHireRandomMember = (slotIndex: number) => {
     soundEngine.playSeCommand();
     setPartyDraft((prev) => {
-      if (idxA < 0 || idxB < 0 || idxA >= prev.length || idxB >= prev.length) return prev;
       const next = [...prev];
-      [next[idxA], next[idxB]] = [next[idxB], next[idxA]];
+      const recruited = recruitSingleRandomHero(next, slotIndex);
+      const sqIds = separatorsToSquadIds(squadSeparators, next.length);
+      next[slotIndex] = { ...recruited, squadId: sqIds[slotIndex] ?? null };
       return next;
     });
+  };
+
+  /** 空き枠をすべてランダム雇用！ */
+  const handleHireAllVacant = () => {
+    soundEngine.playSeCommand();
+    setPartyDraft((prev) => syncDraftWithSeparators(fillAnyVacantSlots(prev), squadSeparators));
+  };
+
+  const handleChangeLineupFormation = (mode: FormationMode) => {
+    soundEngine.playSeCommand();
+    const nextSeps = presetToSeparators(mode);
+    setPreferredFormation(mode);
+    setSquadSeparators(nextSeps);
+    setPartyDraft((prev) => syncDraftWithSeparators(prev, nextSeps));
+  };
+
+  const handleChangeLineupSeparators = (nextSeps: boolean[]) => {
+    soundEngine.playSeCommand();
+    const normalized = [0, 1, 2, 3, 4].map((i) => Boolean(nextSeps[i]));
+    setSquadSeparators(normalized);
+    setPreferredFormation(detectFormationPreset(normalized));
+    setPartyDraft((prev) => syncDraftWithSeparators(prev, normalized));
+  };
+
+  const handleReorderLineupDraft = (fromIdx: number, toIdx: number) => {
+    soundEngine.playSeCommand();
+    setPartyDraft((prev) => {
+      if (
+        fromIdx === toIdx ||
+        fromIdx < 0 ||
+        toIdx < 0 ||
+        fromIdx >= prev.length ||
+        toIdx >= prev.length
+      ) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return syncDraftWithSeparators(next, squadSeparators);
+    });
+  };
+
+  const handleChangeLiveSeparators = (nextSeps: boolean[]) => {
+    soundEngine.playSeCommand();
+    const normalized = [0, 1, 2, 3, 4].map((i) => Boolean(nextSeps[i]));
+    setSquadSeparators(normalized);
+    setPreferredFormation(detectFormationPreset(normalized));
+    setGameState((prev) => applySquadSeparators(prev, normalized));
+  };
+
+  const handleReorderLiveHeroes = (fromIdx: number, toIdx: number) => {
+    soundEngine.playSeCommand();
+    setGameState((prev) => reorderHeroesInState(prev, fromIdx, toIdx));
   };
 
   const handleShuffleLineupOrder = () => {
@@ -294,7 +435,7 @@ export const App: React.FC = () => {
         const j = Math.floor(Math.random() * (i + 1));
         [next[i], next[j]] = [next[j], next[i]];
       }
-      return next;
+      return syncDraftWithSeparators(next, squadSeparators);
     });
   };
 
@@ -302,55 +443,87 @@ export const App: React.FC = () => {
     soundEngine.playSeCommand();
     setPartyDraft((prev) => {
       const used = new Set<string>();
-      return prev.map((m) => ({ ...m, name: pickRandomHeroName(used) }));
+      return prev.map((m) => (m ? { ...m, name: pickRandomHeroName(used) } : null));
     });
   };
 
-  const openLineupForLevel = (targetLevel: number, randomizeParty: boolean) => {
+  const openLineupForLevel = (
+    targetLevel: number,
+    mode: 'KEEP' | 'CARRY_SURVIVORS' | 'RECRUIT_ALL'
+  ) => {
     soundEngine.unlock();
     soundEngine.playSeCommand();
     setShowGateIntro(false);
     setShowBossIntro(false);
     setLastMatchUnlock(null);
-    setSelectedDungeonLevel(targetLevel);
-    if (randomizeParty) {
-      setPartyDraft(generateRandomPartyDraft());
+    const clamped = Math.max(1, Math.min(MAX_DUNGEON_LEVEL, targetLevel));
+    setSelectedLevelByMode((prev) => ({ ...prev, [currentMapPattern]: clamped }));
+
+    if (mode === 'CARRY_SURVIVORS') {
+      const { draft, carriedCount, recruitedCount } = buildNextLevelPartyDraft(gameState.heroes);
+      setPartyDraft(syncDraftWithSeparators(draft, squadSeparators));
+      setCarryOverNotice({ carriedCount, recruitedCount });
+      setDismissRemaining(1);
+    } else if (mode === 'RECRUIT_ALL') {
+      setPartyDraft(syncDraftWithSeparators(generateRandomPartyDraft(true), squadSeparators));
+      setCarryOverNotice(null);
+      setDismissRemaining(0);
+    } else {
+      setCarryOverNotice(null);
+      setDismissRemaining(0);
     }
-    setGameState((prev) => ({ ...prev, phase: 'LINEUP', dungeonLevel: targetLevel }));
+
+    setGameState((prev) => ({ ...prev, phase: 'LINEUP', dungeonLevel: clamped }));
   };
 
   const handleConfirmSortie = () => {
+    const filled = fillAnyVacantSlots(partyDraft);
+    setPartyDraft(filled);
     soundEngine.unlock();
     soundEngine.playSeCommand();
     setShowBossIntro(false);
     setLastMatchUnlock(null);
-    prevTotalHeroLevelRef.current = partyDraft.length;
+    setCarryOverNotice(null);
+    prevTotalHeroLevelRef.current = filled.length;
     prevTotalTrapsRef.current = 0;
     setGameState((prev) =>
       startExpedition(
         prev.mapPattern,
         prev.debugMode,
-        partyDraft.map((d) => d.jobId),
+        filled.map((d) => d.jobId),
         preferredFormation,
         selectedDungeonLevel,
         progression,
-        partyDraft
+        filled,
+        squadSeparators
       )
     );
     setShowGateIntro(true);
   };
 
   const handleStart = () => {
-    openLineupForLevel(selectedDungeonLevel, false);
+    openLineupForLevel(selectedDungeonLevel, 'KEEP');
   };
 
   const handleRematch = () => {
-    openLineupForLevel(gameState.dungeonLevel, true);
+    // 敗北後の再戦は全員新しく再募集、勝利後の同Lv再戦は生存者引継ぎ！
+    openLineupForLevel(
+      gameState.dungeonLevel,
+      gameState.result?.victory ? 'CARRY_SURVIVORS' : 'RECRUIT_ALL'
+    );
   };
 
   const handleNextLevel = () => {
-    // 次のレベルへ進む際は勇者一行を新しくランダム入替して並び順決定パートへ！
-    openLineupForLevel(gameState.dungeonLevel + 1, true);
+    // 魔王城レベルが上がるとき：生存者は次の魔王城へ引き継ぎ（レベル・アイテムは出撃時にリセット！）
+    openLineupForLevel(
+      Math.min(MAX_DUNGEON_LEVEL, gameState.dungeonLevel + 1),
+      'CARRY_SURVIVORS'
+    );
+  };
+
+  const handleOpenEnding = () => {
+    soundEngine.playSeLevelUp();
+    setGameState((prev) => ({ ...prev, phase: 'ENDING' }));
   };
 
   const handleFinishGateIntro = useCallback(() => {
@@ -364,20 +537,37 @@ export const App: React.FC = () => {
   const handleBackToLobby = () => {
     setShowGateIntro(false);
     setShowBossIntro(false);
+    setCarryOverNotice(null);
+    setDismissRemaining(0);
+    let nextDraft = partyDraft;
+    // 勝利リザルトからロビーへ戻る際も生存者を引き継いだ状態にする！
+    if (gameState.phase === 'RESULT' && gameState.result?.victory) {
+      const { draft } = buildNextLevelPartyDraft(gameState.heroes);
+      nextDraft = syncDraftWithSeparators(draft, squadSeparators);
+      const unlockedNext = Math.min(MAX_DUNGEON_LEVEL, gameState.dungeonLevel + 1);
+      setSelectedLevelByMode((prev) => ({
+        ...prev,
+        [gameState.mapPattern]: Math.max(prev[gameState.mapPattern], unlockedNext),
+      }));
+    }
+    const filled = fillAnyVacantSlots(nextDraft);
+    setPartyDraft(filled);
     setGameState((prev) =>
       createLobbyState(
         prev.mapPattern,
         prev.debugMode,
-        partyDraft.map((d) => d.jobId),
+        filled.map((d) => d.jobId),
         preferredFormation,
-        selectedDungeonLevel,
+        selectedLevelByMode[prev.mapPattern] ?? 1,
         progression,
-        partyDraft
+        filled,
+        squadSeparators
       )
     );
   };
 
   const handleSelectHero = (heroId: string) => {
+    setFollowSignal((n) => n + 1);
     setGameState((prev) => ({
       ...prev,
       selectedHeroId: heroId,
@@ -409,7 +599,17 @@ export const App: React.FC = () => {
 
   const handleRally = () => {
     soundEngine.playSeCommand();
-    setGameState((prev) => castKingRally(prev));
+    setGameState((prev) => {
+      if (prev.skills.rallyCooldown > 0) return prev;
+      if (prev.rallySelecting) {
+        return castKingRally(prev);
+      }
+      return {
+        ...prev,
+        rallySelecting: true,
+        regroupSelecting: false,
+      };
+    });
   };
   const handleCancelRally = () => {
     soundEngine.playSeCommand();
@@ -425,7 +625,9 @@ export const App: React.FC = () => {
   };
   const handleChangeFormation = (mode: FormationMode) => {
     soundEngine.playSeCommand();
+    const nextSeps = presetToSeparators(mode);
     setPreferredFormation(mode);
+    setSquadSeparators(nextSeps);
     setGameState((prev) => setPartyFormation(prev, mode));
   };
 
@@ -439,14 +641,14 @@ export const App: React.FC = () => {
             progression={progression}
             debugMode={gameState.debugMode}
             bgmMuted={bgmMuted}
-            partyDraft={partyDraft}
+            partyDraft={fillAnyVacantSlots(partyDraft)}
             onChangeMapPattern={handleChangeMapPattern}
             onChangeDungeonLevel={handleChangeDungeonLevel}
+            onResetDungeonLevel={handleResetDungeonLevel}
             onOpenCollection={() => setCollectionOpen(true)}
             onToggleDebug={handleToggleDebug}
             onToggleMute={handleToggleMute}
-            onCyclePartySlot={handleCyclePartySlot}
-            onShuffleParty={handleShuffleParty}
+            onRecruitAll={handleRecruitAll}
             onStart={handleStart}
           />
           {collectionOpen && (
@@ -460,14 +662,19 @@ export const App: React.FC = () => {
 
       {gameState.phase === 'LINEUP' && (
         <LineupScreen
+          mapPattern={gameState.mapPattern}
           dungeonLevel={selectedDungeonLevel}
           partyDraft={partyDraft}
           formationMode={preferredFormation}
-          onSwapOrder={handleSwapLineupOrder}
-          onChangeFormation={(mode) => {
-            soundEngine.playSeCommand();
-            setPreferredFormation(mode);
-          }}
+          squadSeparators={squadSeparators}
+          carryOverNotice={carryOverNotice}
+          dismissRemaining={dismissRemaining}
+          onReorderDraft={handleReorderLineupDraft}
+          onChangeFormation={handleChangeLineupFormation}
+          onChangeSeparators={handleChangeLineupSeparators}
+          onDismissMember={handleDismissMember}
+          onHireRandomMember={handleHireRandomMember}
+          onHireAllVacant={handleHireAllVacant}
           onShuffleOrder={handleShuffleLineupOrder}
           onRerollNames={handleRerollLineupNames}
           onBackToLobby={handleBackToLobby}
@@ -490,6 +697,7 @@ export const App: React.FC = () => {
           />
           <MazeViewport
             state={gameState}
+            followSignal={followSignal}
             onSelectHero={handleSelectHero}
             onTapWorldTile={handleTapMapCell}
             onInspectCommand={() => handleBasicCommand('INSPECT')}
@@ -500,6 +708,8 @@ export const App: React.FC = () => {
             onSelectHero={handleSelectHero}
             onChooseRegroupTarget={handleChooseRegroupTarget}
             onChangeFormation={handleChangeFormation}
+            onChangeSeparators={handleChangeLiveSeparators}
+            onReorderHeroes={handleReorderLiveHeroes}
           />
           <CommandBar
             state={gameState}
@@ -541,7 +751,17 @@ export const App: React.FC = () => {
           state={gameState}
           unlockInfo={lastMatchUnlock}
           onNextLevel={handleNextLevel}
+          onOpenEnding={handleOpenEnding}
           onRematch={handleRematch}
+          onBackToLobby={handleBackToLobby}
+        />
+      )}
+
+      {gameState.phase === 'ENDING' && (
+        <EndingScreen
+          state={gameState}
+          progression={progression}
+          onStartNewGamePlus={handleResetDungeonLevel}
           onBackToLobby={handleBackToLobby}
         />
       )}

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <defs><linearGradient id="cGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>
-  <circle cx="64" cy="20" r="10" fill="none" stroke="url(#cGold)" stroke-width="6"/>
-  <circle cx="64" cy="70" r="44" fill="url(#cGold)" stroke="#0f172a" stroke-width="5"/>
-  <circle cx="64" cy="70" r="34" fill="#0f172a" stroke="#facc15" stroke-width="2.5"/>
-  <polygon points="64,40 73,70 64,66 55,70" fill="#ef4444"/>
-  <polygon points="64,100 73,70 64,74 55,70" fill="#22d3ee"/>
-  <circle cx="64" cy="70" r="5" fill="#fef08a"/>
-</svg>

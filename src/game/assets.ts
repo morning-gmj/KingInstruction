@@ -1,4 +1,4 @@
-import { EnemySpriteId, Hero, JobId } from './types';
+import { EnemySpriteId, FacingDir, Hero, JobId } from './types';
 
 export type ActionPose = 'idle' | 'attack' | 'inspect' | 'pinch';
 
@@ -17,8 +17,34 @@ export function getHeroSpriteUrl(jobId: JobId, pose: ActionPose): string {
   return `/assets/chars/${jobId.toLowerCase()}_${pose}.${ext}`;
 }
 
+/**
+ * 進行方向（UP / DOWN / LEFT / RIGHT）に合わせた専用グラフィックを返す！
+ * - 移動・探索時(pose='idle'): 上(背面SVG) / 下(正面SVG) / 右(右向3/4) / 左(左向反転3/4)
+ * - 戦闘・精査・ピンチ時: アクションポーズ（左向きの場合は反転）
+ */
+export function getHeroDirectionalSprite(
+  jobId: JobId,
+  pose: ActionPose,
+  facing: FacingDir = 'RIGHT'
+): { url: string; flipX: boolean } {
+  const key = jobId.toLowerCase();
+  if (pose === 'idle') {
+    if (facing === 'UP') return { url: `/assets/chars/${key}_up.svg`, flipX: false };
+    if (facing === 'DOWN') return { url: `/assets/chars/${key}_down.svg`, flipX: false };
+    if (facing === 'LEFT') return { url: getHeroSpriteUrl(jobId, 'idle'), flipX: true };
+    return { url: getHeroSpriteUrl(jobId, 'idle'), flipX: false };
+  }
+  return { url: getHeroSpriteUrl(jobId, pose), flipX: facing === 'LEFT' };
+}
+
 export function getEnemySpriteUrl(spriteId: EnemySpriteId): string {
   return `/assets/enemies/${spriteId}.svg`;
+}
+
+/** 魔王の強化・覚醒段階(1〜5)に応じた進化ビジュアルURLを返す！ */
+export function getDemonLordSpriteUrl(awakening = 1): string {
+  const stage = Math.max(1, Math.min(5, Math.round(awakening)));
+  return `/assets/enemies/demon_lord_${stage}.svg`;
 }
 
 export function getItemSpriteUrl(spriteKey: string): string {

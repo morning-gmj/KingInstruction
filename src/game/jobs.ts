@@ -1,4 +1,4 @@
-import { AnyJobId, JobDefinition, JobId, PartyMemberDraft } from './types';
+import { AnyJobId, Hero, HeroRarity, JobDefinition, JobId, PartyMemberDraft, SquadId } from './types';
 
 export const JOB_DEFINITIONS: Record<AnyJobId, JobDefinition> = {
   HERO: {
@@ -315,11 +315,67 @@ export function pickRandomHeroName(usedNames: Set<string>): string {
   return fallback;
 }
 
+const TALENTS_BY_RARITY: Record<HeroRarity, Array<{ title: string; summary: string }>> = {
+  SSR: [
+    { title: '伝説の神童', summary: '全能力1.42倍・高速探索＆鉄の精神力！単独無双エース' },
+    { title: '一騎当千の天才', summary: '全能力1.42倍・圧倒的火力と調査眼を持つ王国の至宝' },
+    { title: '選ばれし覇者', summary: '全能力1.42倍・ピンチでも全く動じない最強の切り札' },
+  ],
+  SR: [
+    { title: '王宮精鋭', summary: '全能力1.20倍・攻防スピードすべて高水準な頼れる主力' },
+    { title: '歴戦の猛者', summary: '全能力1.20倍・単独探索も安心して任せられるベテラン' },
+    { title: '秀才冒険者', summary: '全能力1.20倍・調査が速く精神力も安定している優等生' },
+  ],
+  R: [
+    { title: '一人前', summary: 'クセのない標準的な能力の堅実な冒険者' },
+    { title: '王国正規兵', summary: 'バランスの取れた平均的な実力の持ち主' },
+  ],
+  N: [
+    { title: 'ちょっと頼りない見習い', summary: '能力0.82倍・たまに攻撃を外し、すぐ弱気になる' },
+    { title: 'ビビリな新米', summary: '能力0.82倍・1人だとすぐ心が折れやすい。介護推奨' },
+  ],
+  C: [
+    { title: '超ポンコツ', summary: '能力0.62倍・28%でズッコケてミス＆調査超遅い問題児！' },
+    { title: '口だけ番長', summary: '能力0.62倍・大口を叩くが戦力外。すぐ泣いて逃げ出す！' },
+    { title: '方向音痴の極み', summary: '能力0.62倍・よく迷子になり罠も踏みまくるお荷物キャラ！' },
+    { title: '戦力外ルーキー', summary: '能力0.62倍・戦闘も調査もダメダメだが奇跡を起こすかも…？' },
+  ],
+};
+
+export function rollHeroRarity(): HeroRarity {
+  const r = Math.random();
+  if (r < 0.13) return 'SSR';
+  if (r < 0.35) return 'SR';
+  if (r < 0.64) return 'R';
+  if (r < 0.82) return 'N';
+  return 'C';
+}
+
+export function createDraftMember(
+  jobId: JobId,
+  usedNames: Set<string>,
+  forcedRarity?: HeroRarity,
+  idx = 0
+): PartyMemberDraft {
+  const rarity = forcedRarity ?? rollHeroRarity();
+  const talentList = TALENTS_BY_RARITY[rarity];
+  const talent = talentList[Math.floor(Math.random() * talentList.length)];
+  return {
+    id: `draft_${Date.now()}_${idx}_${Math.floor(Math.random() * 10000)}`,
+    jobId,
+    name: pickRandomHeroName(usedNames),
+    rarity,
+    talentTitle: talent.title,
+    talentSummary: talent.summary,
+    squadId: null,
+  };
+}
+
 /**
- * レベルごとに勇者一行6名を全16職からランダム編成＋ランダム命名！
- * 前衛・魔法回復・探索のバランスが崩れすぎないよう各ロールから最低1名を含めて選出する。
+ * レベルごと＆王家の召喚ガチャで勇者一行6名をランダム編成＋才能ガチャ抽選！
+ * 超有能（SSR/SR）と超無能ポンコツ（C/N）のドラマチックな格差が生まれる！
  */
-export function generateRandomPartyDraft(): PartyMemberDraft[] {
+export function generateRandomPartyDraft(guaranteeHighContrast = true): PartyMemberDraft[] {
   const pickOne = (arr: JobId[], exclude: Set<JobId>): JobId => {
     const pool = arr.filter((j) => !exclude.has(j));
     const chosen = pool[Math.floor(Math.random() * pool.length)];
@@ -343,16 +399,96 @@ export function generateRandomPartyDraft(): PartyMemberDraft[] {
     picked.push(pickOne(MVP_JOB_IDS, chosenJobs));
   }
 
-  // 初期並びもシャッフル（直後の「並び順決定パート」で王様が自由に並べ替えられる！）
   for (let i = picked.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [picked[i], picked[j]] = [picked[j], picked[i]];
   }
 
+  const rarities: HeroRarity[] = picked.map(() => rollHeroRarity());
+  // ガチャのドラマ性確保：有能枠(SSR/SR)とポンコツ枠(C)が混ざる絶妙な格差を演出
+  if (guaranteeHighContrast) {
+    if (!rarities.some((r) => r === 'SSR' || r === 'SR')) {
+      rarities[Math.floor(Math.random() * 6)] = Math.random() < 0.45 ? 'SSR' : 'SR';
+    }
+    if (!rarities.some((r) => r === 'C' || r === 'N')) {
+      const idx = Math.floor(Math.random() * 6);
+      if (rarities[idx] !== 'SSR') rarities[idx] = 'C';
+    }
+  }
+
   const usedNames = new Set<string>();
-  return picked.map((jobId, idx) => ({
-    id: `draft_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
-    jobId,
-    name: pickRandomHeroName(usedNames),
-  }));
+  return picked.map((jobId, idx) => createDraftMember(jobId, usedNames, rarities[idx], idx));
+}
+
+/** 解雇後の空き枠などにランダムで1名の新しい勇者を雇用する！ */
+export function recruitSingleRandomHero(
+  existingMembers: Array<PartyMemberDraft | null>,
+  slotIdx = 0
+): PartyMemberDraft {
+  const usedNames = new Set<string>();
+  const usedJobs = new Set<JobId>();
+  existingMembers.forEach((m) => {
+    if (m) {
+      usedNames.add(m.name);
+      usedJobs.add(m.jobId);
+    }
+  });
+  const preferredJobs = MVP_JOB_IDS.filter((j) => !usedJobs.has(j));
+  const jobPool = preferredJobs.length > 0 ? preferredJobs : MVP_JOB_IDS;
+  const chosenJob = jobPool[Math.floor(Math.random() * jobPool.length)];
+  const draft = createDraftMember(chosenJob, usedNames, undefined, slotIdx);
+  return { ...draft, carriedOver: false };
+}
+
+/**
+ * 次の魔王城レベルへ進む際、生存者を引き継ぎ（レベル・アイテムは出撃時にリセット）、
+ * 戦闘不能だった枠には新しいランダム勇者を補充する！
+ */
+export function buildNextLevelPartyDraft(
+  prevHeroes: Hero[]
+): { draft: PartyMemberDraft[]; carriedCount: number; recruitedCount: number } {
+  const usedNames = new Set<string>();
+  const usedJobs = new Set<JobId>();
+  prevHeroes.forEach((h) => {
+    if (h.hp > 0) {
+      usedNames.add(h.name);
+      usedJobs.add(h.jobId);
+    }
+  });
+
+  let carriedCount = 0;
+  let recruitedCount = 0;
+
+  const draft: PartyMemberDraft[] = prevHeroes.slice(0, 6).map((h, idx) => {
+    if (h.hp > 0) {
+      carriedCount += 1;
+      const talentList = TALENTS_BY_RARITY[h.rarity];
+      const matched = talentList.find((t) => t.title === h.talentTitle) ?? talentList[0];
+      return {
+        id: `carry_${h.id}_${Date.now()}`,
+        jobId: h.jobId,
+        name: h.name,
+        rarity: h.rarity,
+        talentTitle: h.talentTitle,
+        talentSummary: matched?.summary ?? '',
+        squadId: (h.squadId === 'A' || h.squadId === 'B' || h.squadId === 'C' ? h.squadId : null) as SquadId,
+        carriedOver: true,
+      };
+    }
+
+    recruitedCount += 1;
+    const jobPool = MVP_JOB_IDS.filter((j) => !usedJobs.has(j));
+    const chosenJob = (jobPool.length > 0 ? jobPool : MVP_JOB_IDS)[
+      Math.floor(Math.random() * (jobPool.length > 0 ? jobPool.length : MVP_JOB_IDS.length))
+    ];
+    usedJobs.add(chosenJob);
+    const fresh = createDraftMember(chosenJob, usedNames, undefined, idx);
+    return {
+      ...fresh,
+      squadId: (h.squadId === 'A' || h.squadId === 'B' || h.squadId === 'C' ? h.squadId : null) as SquadId,
+      carriedOver: false,
+    };
+  });
+
+  return { draft, carriedCount, recruitedCount };
 }

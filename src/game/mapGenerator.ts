@@ -15,8 +15,16 @@ import {
   TrapKind,
 } from './types';
 
-export const GRID_SIZE = 100;
-export const START_POS: GridPos = { x: 50, y: 80 };
+/** レベル1〜10に合わせてマップを徐々に広くする（Lv.1は親しみやすくコンパクトな56×56 → Lv.10で160×160！） */
+const LEVEL_MAZE_SIZES = [56, 68, 80, 92, 104, 116, 128, 140, 150, 160];
+
+export function getMazeSizeForLevel(dungeonLevel = 1): number {
+  const lv = Math.max(1, Math.min(10, Math.floor(dungeonLevel)));
+  return LEVEL_MAZE_SIZES[lv - 1] ?? 160;
+}
+
+export const GRID_SIZE = 56;
+export const START_POS: GridPos = { x: 28, y: 28 };
 
 export function posKey(x: number, y: number): string {
   return `${x},${y}`;
@@ -105,6 +113,13 @@ interface EnemyTemplate {
   isStrong: boolean;
 }
 
+const TIER0_WEAK_ENEMIES: EnemyTemplate[] = [
+  { name: 'ダンジョンバット', emoji: '🦇', spriteId: 'bat', hp: 42, atk: 10, def: 2, isStrong: false },
+  { name: '地下大ネズミ', emoji: '🐀', spriteId: 'rat', hp: 48, atk: 11, def: 2, isStrong: false },
+  { name: '胞子マッシュルーム', emoji: '🍄', spriteId: 'mushroom', hp: 52, atk: 11, def: 3, isStrong: false },
+  { name: 'いたずらインプ', emoji: '👿', spriteId: 'imp', hp: 50, atk: 13, def: 3, isStrong: false },
+];
+
 const TIER1_ENEMIES: EnemyTemplate[] = [
   { name: 'ゴブリン精鋭兵', emoji: '👺', spriteId: 'goblin', hp: 86, atk: 17, def: 4, isStrong: false },
   { name: 'コボルド斥候兵', emoji: '🦊', spriteId: 'kobold', hp: 84, atk: 19, def: 4, isStrong: false },
@@ -150,14 +165,105 @@ const TIER4_GUARD_ENEMIES: EnemyTemplate[] = [
   { name: '古神タイタン・コロッサス', emoji: '🗿', spriteId: 'titan', hp: 340, atk: 42, def: 15, isStrong: true },
 ];
 
+/** レアお宝モンスター（逃げやすいが撃破で大量EXP＆伝説装備確定！） */
+const RARE_LOOT_ENEMIES: EnemyTemplate[] = [
+  { name: 'メタルキングスライム', emoji: '✨', spriteId: 'metal_slime', hp: 92, atk: 14, def: 24, isStrong: false },
+  { name: '黄金の王家ミミック', emoji: '👑', spriteId: 'golden_mimic', hp: 185, atk: 24, def: 12, isStrong: true },
+  { name: '秘宝のクリスタル妖精', emoji: '💎', spriteId: 'crystal_fairy', hp: 110, atk: 16, def: 14, isStrong: false },
+];
+
+/** 災厄級の超強敵（魔王に匹敵する危険度！見たら逃走推奨だが撃破で伝説装備確定！） */
+const TIER5_CALAMITY_ENEMIES: EnemyTemplate[] = [
+  { name: '終焉の深淵竜バハムート', emoji: '🌌', spriteId: 'abyss_wyrm', hp: 460, atk: 54, def: 17, isStrong: true },
+  { name: '冥界皇帝ハデス', emoji: '💀', spriteId: 'death_emperor', hp: 430, atk: 56, def: 15, isStrong: true },
+  { name: '破滅の魔神機カイザー', emoji: '🔥', spriteId: 'chaos_golem', hp: 490, atk: 52, def: 20, isStrong: true },
+];
+
+export function getEnemyLevelScales(
+  dungeonLevel: number,
+  pattern: MapPattern = 'NORMAL'
+): { hpScale: number; atkScale: number; defScale: number } {
+  const lv = Math.max(1, Math.min(10, Math.floor(dungeonLevel)));
+  const t = (lv - 1) / 9; // 0.0 (Lv.1) 〜 1.0 (Lv.10)
+  const curve = Math.pow(t, 1.35);
+  // 序盤は遊びやすく、高階層になるほど劇的に手強くなるワイド難易度カーブ！
+  // ノーマル Lv.10 はクリア率 ~10% 級、ハード Lv.10 はクリア率 ~1% 級の超難関！
+  if (pattern === 'NORMAL') {
+    return {
+      hpScale: Number((0.62 + 2.38 * curve).toFixed(2)),
+      atkScale: Number((0.56 + 1.94 * curve).toFixed(2)),
+      defScale: Number((0.62 + 1.58 * curve).toFixed(2)),
+    };
+  }
+  return {
+    hpScale: Number((0.92 + 4.08 * curve).toFixed(2)),
+    atkScale: Number((0.86 + 3.44 * curve).toFixed(2)),
+    defScale: Number((0.88 + 2.62 * curve).toFixed(2)),
+  };
+}
+
+export function createSpecialEnemy(
+  kind: 'WEAK' | 'RARE' | 'CALAMITY',
+  idSuffix: string,
+  spawnPos: GridPos,
+  dungeonLevel = 1,
+  pattern: MapPattern = 'NORMAL'
+): EnemyEntity {
+  const { hpScale, atkScale, defScale } = getEnemyLevelScales(dungeonLevel, pattern);
+  const lvTag = dungeonLevel > 1 ? `Lv.${dungeonLevel} ` : '';
+  const pool =
+    kind === 'WEAK'
+      ? TIER0_WEAK_ENEMIES
+      : kind === 'RARE'
+      ? RARE_LOOT_ENEMIES
+      : TIER5_CALAMITY_ENEMIES;
+  const t = pool[Math.floor(Math.random() * pool.length)];
+  const scaledHp = Math.round(t.hp * hpScale);
+
+  return {
+    id: `enemy_${kind.toLowerCase()}_${idSuffix}`,
+    name:
+      kind === 'RARE'
+        ? `✨【激レア】${lvTag}${t.name}`
+        : kind === 'CALAMITY'
+        ? `☠️【災厄級】${lvTag}${t.name}`
+        : `${lvTag}${t.name}`,
+    emoji: t.emoji,
+    spriteId: t.spriteId,
+    tier: kind === 'WEAK' ? 0 : kind === 'RARE' ? 3 : 5,
+    hp: scaledHp,
+    maxHp: scaledHp,
+    atk: Math.round(t.atk * atkScale),
+    def: Math.round(t.def * defScale),
+    isStrong: kind === 'CALAMITY',
+    isMimic: false,
+    isRareLoot: kind === 'RARE',
+    isCalamity: kind === 'CALAMITY',
+    attackCooldown: kind === 'CALAMITY' ? 1.8 : 2.2,
+    position: { ...spawnPos },
+    homePos: { ...spawnPos },
+    moveTarget: null,
+    moveProgress: 0,
+    moveCooldown: kind === 'RARE' ? 0.5 : 0.9 + Math.random() * 1.2,
+    canMove: true,
+    inCombat: false,
+    encountered: false,
+  };
+}
+
 /**
  * 魔王の玉座からの距離に応じた危険度ティア(1〜4)で敵を生成する。
  * 魔王に近いほど敵が強大になる！
  */
-export function computeBossProximityTier(distToBoss: number, forceStrong: boolean): 1 | 2 | 3 | 4 {
-  if (distToBoss <= 9) return 4;
-  if (distToBoss <= 17) return forceStrong ? 4 : 3;
-  if (distToBoss <= 28) return forceStrong ? 3 : 2;
+export function computeBossProximityTier(
+  distToBoss: number,
+  forceStrong: boolean,
+  mapSize = 100
+): 1 | 2 | 3 | 4 {
+  const s = mapSize / 100;
+  if (distToBoss <= Math.round(10 * s)) return 4;
+  if (distToBoss <= Math.round(20 * s)) return forceStrong ? 4 : 3;
+  if (distToBoss <= Math.round(34 * s)) return forceStrong ? 3 : 2;
   return forceStrong ? 3 : 1;
 }
 
@@ -165,17 +271,18 @@ export function createEnemyForRoom(
   type: RoomType,
   idSuffix: string,
   distToBoss = 30,
-  spawnPos: GridPos = { x: 50, y: 50 },
-  dungeonLevel = 1
+  spawnPos: GridPos = { x: 28, y: 28 },
+  dungeonLevel = 1,
+  mapSize = 100,
+  pattern: MapPattern = 'NORMAL'
 ): EnemyEntity | null {
-  // ダンジョンレベル上昇に応じた敵のインフレ強化！
-  const lvScale = 1 + (Math.max(1, dungeonLevel) - 1) * 0.28;
+  const { hpScale, atkScale, defScale } = getEnemyLevelScales(dungeonLevel, pattern);
   const lvTag = dungeonLevel > 1 ? `Lv.${dungeonLevel} ` : '';
 
   if (type === 'MIMIC') {
-    const tier = computeBossProximityTier(distToBoss, true);
-    const scale = (tier === 4 ? 1.35 : tier === 3 ? 1.15 : 1.0) * lvScale;
-    const hp = Math.round(162 * scale);
+    const tier = computeBossProximityTier(distToBoss, true, mapSize);
+    const tierMult = tier === 4 ? 1.32 : tier === 3 ? 1.12 : 1.0;
+    const hp = Math.round(156 * tierMult * hpScale);
     return {
       id: `mimic_${idSuffix}`,
       name: `${lvTag}${tier >= 4 ? '王家の呪いミミック' : '貪欲ミミック'}`,
@@ -184,11 +291,11 @@ export function createEnemyForRoom(
       tier,
       hp,
       maxHp: hp,
-      atk: Math.round(28 * scale),
-      def: Math.round(8 * scale),
+      atk: Math.round(26 * tierMult * atkScale),
+      def: Math.round(8 * tierMult * defScale),
       isStrong: true,
       isMimic: true,
-      attackCooldown: 1.85,
+      attackCooldown: 1.9,
       position: { ...spawnPos },
       homePos: { ...spawnPos },
       moveTarget: null,
@@ -202,7 +309,9 @@ export function createEnemyForRoom(
 
   if (type !== 'ENEMY' && type !== 'STRONG_ENEMY') return null;
 
-  const tier = computeBossProximityTier(distToBoss, type === 'STRONG_ENEMY');
+  let tier = computeBossProximityTier(distToBoss, type === 'STRONG_ENEMY', mapSize);
+  // ノーマル序盤(Lv.1〜2)ではTier4親衛隊を出さず最大Tier3までにして事故全滅を防止！
+  if (pattern === 'NORMAL' && dungeonLevel <= 2 && tier >= 4) tier = 3;
   const pool =
     tier === 4
       ? TIER4_GUARD_ENEMIES
@@ -214,7 +323,7 @@ export function createEnemyForRoom(
 
   const t = pool[Math.floor(Math.random() * pool.length)];
   const tierPrefix = tier === 4 ? '【親衛】' : tier === 3 ? '【精鋭】' : '';
-  const scaledHp = Math.round(t.hp * lvScale);
+  const scaledHp = Math.round(t.hp * hpScale);
 
   return {
     id: `enemy_${tier}_${idSuffix}`,
@@ -224,11 +333,11 @@ export function createEnemyForRoom(
     tier,
     hp: scaledHp,
     maxHp: scaledHp,
-    atk: Math.round(t.atk * lvScale),
-    def: Math.round(t.def * (1 + (dungeonLevel - 1) * 0.2)),
+    atk: Math.round(t.atk * atkScale),
+    def: Math.round(t.def * defScale),
     isStrong: t.isStrong || tier >= 3,
     isMimic: false,
-    attackCooldown: tier >= 3 ? 1.95 : 2.1,
+    attackCooldown: tier >= 3 ? 2.0 : 2.15,
     position: { ...spawnPos },
     homePos: { ...spawnPos },
     moveTarget: null,
@@ -255,7 +364,10 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
   startPos: GridPos;
   demonLordPos: GridPos;
 } {
-  const size = GRID_SIZE;
+  const size = getMazeSizeForLevel(dungeonLevel);
+  const center = Math.floor(size / 2);
+  const startPos: GridPos = { x: center, y: center };
+  const areaRatio = (size * size) / (100 * 100);
   const tiles = new Uint8Array(size * size);
   const seen = new Uint8Array(size * size);
   const suspiciousSpotted = new Uint8Array(size * size);
@@ -269,9 +381,16 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
   const getTile = (x: number, y: number) =>
     inBounds(x, y, size) ? tiles[tileIdx(x, y, size)] : TILE_WALL;
 
-  // 1. スタート広間 (50, 80)
+  // 1. マップ中央のスタート広間（レベルに応じて 64×64 〜 160×160 に段階拡大！）
   const rooms: RoomRect[] = [];
-  const startRoom: RoomRect = { x: 48, y: 78, w: 5, h: 5, cx: 50, cy: 80 };
+  const startRoom: RoomRect = {
+    x: startPos.x - 2,
+    y: startPos.y - 2,
+    w: 5,
+    h: 5,
+    cx: startPos.x,
+    cy: startPos.y,
+  };
   rooms.push(startRoom);
   for (let y = startRoom.y; y < startRoom.y + startRoom.h; y++) {
     for (let x = startRoom.x; x < startRoom.x + startRoom.w; x++) {
@@ -279,11 +398,11 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
     }
   }
 
-  // 2. 100×100 全域に石室配置
-  const roomAttempts = pattern === 'BALANCED' ? 320 : 240;
+  // 2. マップ全域に石室配置（面積比に応じて自動調整）
+  const roomAttempts = Math.round((pattern === 'NORMAL' ? 280 : 210) * Math.max(0.45, areaRatio));
   for (let i = 0; i < roomAttempts; i++) {
-    const rw = pattern === 'BALANCED' ? 3 + Math.floor(Math.random() * 5) : 3 + Math.floor(Math.random() * 4);
-    const rh = pattern === 'BALANCED' ? 3 + Math.floor(Math.random() * 5) : 3 + Math.floor(Math.random() * 4);
+    const rw = pattern === 'NORMAL' ? 3 + Math.floor(Math.random() * 5) : 3 + Math.floor(Math.random() * 4);
+    const rh = pattern === 'NORMAL' ? 3 + Math.floor(Math.random() * 5) : 3 + Math.floor(Math.random() * 4);
     const rx = 3 + Math.floor(Math.random() * ((size - rw - 6) / 2)) * 2;
     const ry = 3 + Math.floor(Math.random() * ((size - rh - 6) / 2)) * 2;
 
@@ -374,10 +493,10 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
     }
 
     const shuffledBorders = borderCandidates.sort(() => Math.random() - 0.5);
-    const doorCount = i === 0 ? 4 : pattern === 'BALANCED' ? 2 : 1;
+    const doorCount = i === 0 ? 4 : pattern === 'NORMAL' ? 2 : 1;
     shuffledBorders.slice(0, doorCount).forEach((p) => setTile(p.x, p.y, TILE_FLOOR));
 
-    if (shuffledBorders.length > doorCount && Math.random() < (pattern === 'MAZE' ? 0.65 : 0.48)) {
+    if (shuffledBorders.length > doorCount && Math.random() < (pattern === 'HARD' ? 0.65 : 0.48)) {
       const secret = shuffledBorders[doorCount];
       setTile(secret.x, secret.y, TILE_SUSPICIOUS_WALL);
       suspiciousWallHints[posKey(secret.x, secret.y)] = '壁の向こうから強い魔力と宝の気配……隠し通路だ！';
@@ -385,8 +504,8 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
   }
 
   // 5. 通路ループ＆怪しい壁ショートカット
-  const loopRate = pattern === 'BALANCED' ? 0.065 : 0.035;
-  const suspiciousRate = pattern === 'MAZE' ? 0.055 : 0.032;
+  const loopRate = pattern === 'NORMAL' ? 0.075 : 0.035;
+  const suspiciousRate = pattern === 'HARD' ? 0.055 : 0.032;
 
   for (let y = 4; y < size - 4; y++) {
     for (let x = 4; x < size - 4; x++) {
@@ -413,16 +532,18 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
     }
   }
 
-  for (let d = 1; d <= 4; d++) {
-    setTile(START_POS.x, START_POS.y - 2 - d, TILE_FLOOR);
-    setTile(START_POS.x - 2 - d, START_POS.y, TILE_FLOOR);
-    setTile(START_POS.x + 2 + d, START_POS.y, TILE_FLOOR);
+  // 中央エントランスから東西南北の4方向すべてへ大通路を開通！（個人探索で360度散開できる！）
+  for (let d = 1; d <= 5; d++) {
+    setTile(startPos.x, startPos.y - 2 - d, TILE_FLOOR);
+    setTile(startPos.x, startPos.y + 2 + d, TILE_FLOOR);
+    setTile(startPos.x - 2 - d, startPos.y, TILE_FLOOR);
+    setTile(startPos.x + 2 + d, startPos.y, TILE_FLOOR);
   }
 
   // スタート近くに怪しい壁をいくつか保証配置
   const nearSuspiciousCandidates: GridPos[] = [];
-  for (let y = START_POS.y - 12; y <= START_POS.y + 4; y++) {
-    for (let x = START_POS.x - 12; x <= START_POS.x + 12; x++) {
+  for (let y = startPos.y - 12; y <= startPos.y + 12; y++) {
+    for (let x = startPos.x - 12; x <= startPos.x + 12; x++) {
       if (getTile(x, y) === TILE_WALL) {
         const h =
           getTile(x - 1, y) === TILE_FLOOR &&
@@ -452,9 +573,9 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
   const qy = new Int16Array(size * size);
   let head = 0;
   let tail = 0;
-  distMap[tileIdx(START_POS.x, START_POS.y, size)] = 0;
-  qx[tail] = START_POS.x;
-  qy[tail] = START_POS.y;
+  distMap[tileIdx(startPos.x, startPos.y, size)] = 0;
+  qx[tail] = startPos.x;
+  qy[tail] = startPos.y;
   tail++;
 
   const reachableFloors: Array<{ x: number; y: number; dist: number }> = [];
@@ -486,11 +607,19 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
     }
   }
 
-  // 7. 魔王の玉座を北奥（歩数 32〜50）に配置
+  // 7. 魔王の玉座をマップ広さに応じた外縁4象限へ配置（Lv.1=22〜38歩 → Lv.5+=54〜92歩！）
+  const minBossWalk = Math.round(size * 0.34);
+  const maxBossWalk = Math.round(size * 0.62);
+  const minBossManh = Math.round(size * 0.25);
   const bossCandidates = reachableFloors.filter(
-    (p) => p.dist >= 32 && p.dist <= 50 && p.y < START_POS.y - 14
+    (p) =>
+      p.dist >= minBossWalk &&
+      p.dist <= maxBossWalk &&
+      manhattanDist(p, startPos) >= minBossManh
   );
-  const fallbackBoss = reachableFloors.filter((p) => p.dist >= 24 && p.dist <= 56);
+  const fallbackBoss = reachableFloors.filter(
+    (p) => p.dist >= Math.round(size * 0.24) && manhattanDist(p, startPos) >= Math.round(size * 0.18)
+  );
   const bossPickPool =
     bossCandidates.length > 0
       ? bossCandidates
@@ -500,11 +629,11 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
   const bossPick = bossPickPool[Math.floor(Math.random() * bossPickPool.length)];
   const demonLordPos: GridPos = { x: bossPick.x, y: bossPick.y };
 
-  // 8. 敵・強敵・宝箱・ミミック・罠の配置（敵を大幅増量＆魔王距離に応じた強化！）
+  // 8. 敵・強敵・宝箱・ミミック・罠の配置（面積比に応じて理想的な密度へスケーリング！）
   const events: Record<string, MazeEvent> = {};
-  events[posKey(START_POS.x, START_POS.y)] = {
-    x: START_POS.x,
-    y: START_POS.y,
+  events[posKey(startPos.x, startPos.y)] = {
+    x: startPos.x,
+    y: startPos.y,
     name: '魔王城大門エントランス',
     type: 'START',
     inspected: true,
@@ -529,7 +658,7 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
     .filter((p) => p.dist >= 4 && !(p.x === demonLordPos.x && p.y === demonLordPos.y))
     .sort(() => Math.random() - 0.5);
 
-  const placedPoints: GridPos[] = [START_POS, demonLordPos];
+  const placedPoints: GridPos[] = [startPos, demonLordPos];
   const enemies: EnemyEntity[] = [];
   const tryPlace = (
     type: RoomType,
@@ -554,7 +683,9 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
           `${p.x}_${p.y}`,
           distBoss,
           { x: p.x, y: p.y },
-          dungeonLevel
+          dungeonLevel,
+          size,
+          pattern
         );
         if (enemy) {
           enemies.push(enemy);
@@ -596,33 +727,95 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
     }
   };
 
-  // 魔王玉座の近傍(距離10以内)に親衛隊の強敵を優先的に濃密配置！
-  tryPlace('STRONG_ENEMY', 10, 12, 3, 10);
+  const scaleCnt = (base100: number, minVal = 2) =>
+    Math.max(minVal, Math.round(base100 * areaRatio));
 
-  if (pattern === 'BALANCED') {
-    tryPlace('ENEMY', 82, 5, 3);
-    tryPlace('STRONG_ENEMY', 26, 12, 5);
-    tryPlace('TREASURE', 48, 4, 4);
-    tryPlace('MIMIC', 16, 10, 5);
-    tryPlace('TRAP', 30, 7, 5);
-  } else {
-    tryPlace('ENEMY', 68, 5, 3);
-    tryPlace('STRONG_ENEMY', 30, 10, 4);
-    tryPlace('TREASURE', 40, 4, 4);
-    tryPlace('MIMIC', 22, 9, 4);
-    tryPlace('TRAP', 46, 7, 4);
+  const isNormal = pattern === 'NORMAL';
+  const isEasyLv1 = isNormal && dungeonLevel <= 1;
+
+  // 魔王玉座の近傍に親衛隊の強敵を配置！（ノーマルは控えめ、ハードは濃密！）
+  tryPlace(
+    'STRONG_ENEMY',
+    isEasyLv1 ? 2 : isNormal ? scaleCnt(4, 2) : scaleCnt(8, 4),
+    Math.round(size * 0.14),
+    4,
+    Math.round(size * 0.1)
+  );
+
+  // 特別バリエーション敵（超弱い雑魚・激レアお宝敵・災厄級の超強敵！）を配置
+  const placeSpecialEnemies = (
+    kind: 'WEAK' | 'RARE' | 'CALAMITY',
+    count: number,
+    minDist: number,
+    maxDist: number,
+    minSpacing: number
+  ) => {
+    let placed = 0;
+    for (const p of shuffledFloors) {
+      if (placed >= count) break;
+      if (p.dist < minDist || p.dist > maxDist) continue;
+      if (events[posKey(p.x, p.y)]) continue;
+      if (placedPoints.some((o) => manhattanDist(o, p) < minSpacing)) continue;
+      enemies.push(createSpecialEnemy(kind, `${p.x}_${p.y}`, { x: p.x, y: p.y }, dungeonLevel, pattern));
+      placedPoints.push({ x: p.x, y: p.y });
+      placed++;
+    }
+  };
+
+  placeSpecialEnemies('WEAK', isNormal ? scaleCnt(16, 10) : scaleCnt(12, 6), 4, Math.round(size * 0.34), 4);
+  placeSpecialEnemies('RARE', isNormal ? scaleCnt(5, 3) : scaleCnt(4, 3), Math.round(size * 0.1), Math.round(size * 0.8), 10);
+  // ノーマルはLv.4以降に控えめ出現、ハードはLv.1から災厄級ボスが徘徊！
+  if (!isNormal) {
+    placeSpecialEnemies(
+      'CALAMITY',
+      Math.max(1, Math.min(5, Math.ceil(dungeonLevel * 0.65))),
+      Math.round(size * 0.22),
+      Math.round(size * 0.9),
+      14
+    );
+  } else if (dungeonLevel >= 4) {
+    placeSpecialEnemies(
+      'CALAMITY',
+      dungeonLevel >= 8 ? 2 : 1,
+      Math.round(size * 0.28),
+      Math.round(size * 0.9),
+      16
+    );
   }
 
-  // 初期視界（スタート地点から視線が届く範囲＝エントランス広間と周囲の壁までのみ開示！）
+  if (isEasyLv1) {
+    // ノーマル Lv.1：宝箱たっぷり、雑魚中心、罠・ミミック控えめで楽しく遊べる！
+    tryPlace('ENEMY', 11, 6, 4);
+    tryPlace('STRONG_ENEMY', 2, Math.round(size * 0.18), 6);
+    tryPlace('TREASURE', 22, 4, 3);
+    tryPlace('MIMIC', 2, Math.round(size * 0.14), 6);
+    tryPlace('TRAP', 4, 7, 5);
+  } else if (isNormal) {
+    // ノーマル Lv.2〜10：比較的遊びやすく武装も集めやすいバランス！
+    tryPlace('ENEMY', scaleCnt(32, 14), 6, 4);
+    tryPlace('STRONG_ENEMY', scaleCnt(10, 4), Math.round(size * 0.15), 5);
+    tryPlace('TREASURE', scaleCnt(40, 18), 4, 4);
+    tryPlace('MIMIC', scaleCnt(6, 3), Math.round(size * 0.12), 6);
+    tryPlace('TRAP', scaleCnt(12, 5), 7, 5);
+  } else {
+    // ハード Lv.1〜10：強敵・ミミック・罠が多めの歯ごたえ満点マップ！
+    tryPlace('ENEMY', scaleCnt(38, 16), 6, 4);
+    tryPlace('STRONG_ENEMY', scaleCnt(18, 7), Math.round(size * 0.12), 5);
+    tryPlace('TREASURE', scaleCnt(30, 14), 4, 4);
+    tryPlace('MIMIC', scaleCnt(13, 5), Math.round(size * 0.1), 5);
+    tryPlace('TRAP', scaleCnt(28, 12), 7, 4);
+  }
+
+  // 初期視界（中央スタート地点から視線が届く範囲のみ開示！）
   let visitedCount = 0;
   let mappedWallsCount = 0;
-  for (let y = START_POS.y - 4; y <= START_POS.y + 4; y++) {
-    for (let x = START_POS.x - 4; x <= START_POS.x + 4; x++) {
+  for (let y = startPos.y - 4; y <= startPos.y + 4; y++) {
+    for (let x = startPos.x - 4; x <= startPos.x + 4; x++) {
       if (!inBounds(x, y, size)) continue;
-      if (!hasLineOfSight(tiles, size, START_POS, { x, y })) continue;
+      if (!hasLineOfSight(tiles, size, startPos, { x, y })) continue;
       const idx = tileIdx(x, y, size);
       if (isWalkableTile(tiles[idx])) {
-        if (Math.abs(x - START_POS.x) <= 2 && Math.abs(y - START_POS.y) <= 2) {
+        if (Math.abs(x - startPos.x) <= 2 && Math.abs(y - startPos.y) <= 2) {
           seen[idx] = SEEN_VISITED;
           visitedCount++;
         } else {
@@ -650,7 +843,7 @@ export function generateMaze100(pattern: MapPattern, dungeonLevel = 1): {
     renderVersion: 1,
   };
 
-  return { maze, enemies, startPos: { ...START_POS }, demonLordPos };
+  return { maze, enemies, startPos: { ...startPos }, demonLordPos };
 }
 
 /**
@@ -813,8 +1006,8 @@ export function findNearestUnvisitedPath(
   maze: MazeData,
   from: GridPos,
   avoidPositions: GridPos[],
-  preferNorth = false,
-  maxNodes = 1400
+  preferredDir: { dx: number; dy: number } | null = null,
+  maxNodes = 4800
 ): GridPos[] {
   const size = maze.width;
   const total = size * size;
@@ -834,10 +1027,17 @@ export function findNearestUnvisitedPath(
     [-1, 0],
     [1, 0],
   ].sort(() => Math.random() - 0.5);
-  if (preferNorth) dirs.sort((a, b) => a[1] - b[1]);
+  if (preferredDir) {
+    dirs.sort(
+      (a, b) =>
+        b[0] * preferredDir.dx +
+        b[1] * preferredDir.dy -
+        (a[0] * preferredDir.dx + a[1] * preferredDir.dy)
+    );
+  }
 
   let bestTarget = -1;
-  let bestScore = -9999;
+  let bestScore = -99999;
 
   while (head < tail && tail < maxNodes) {
     const curr = queue[head++];
@@ -845,22 +1045,37 @@ export function findNearestUnvisitedPath(
     const cy = (curr / size) | 0;
 
     if (curr !== startIdx && maze.seen[curr] !== SEEN_VISITED) {
+      // 「未知（霧=SEEN_NONE）の領域に接しているフロンティアマス」に強烈なボーナス！
+      let unseenAdj = 0;
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (inBounds(nx, ny, size) && maze.seen[tileIdx(nx, ny, size)] === 0) {
+          unseenAdj += 1;
+        }
+      }
+      const isDeepUnknown = maze.seen[curr] === 0;
       let minAllyDist = 999;
       for (const ap of avoidPositions) {
         const d = Math.abs(ap.x - cx) + Math.abs(ap.y - cy);
         if (d < minAllyDist) minAllyDist = d;
       }
       const stepDist = Math.abs(cx - from.x) + Math.abs(cy - from.y);
+      const dirBonus = preferredDir
+        ? ((cx - from.x) * preferredDir.dx + (cy - from.y) * preferredDir.dy) * 0.75
+        : 0;
+      const frontierBonus = (isDeepUnknown ? 28 : 0) + unseenAdj * 14;
       const score =
-        Math.min(minAllyDist, 14) * 2.2 -
-        stepDist * 1.1 +
-        (preferNorth ? (from.y - cy) * 0.4 : 0) +
-        Math.random() * 4;
+        frontierBonus +
+        Math.min(minAllyDist, 24) * 2.2 -
+        stepDist * 0.95 +
+        dirBonus +
+        Math.random() * 2.5;
       if (score > bestScore) {
         bestScore = score;
         bestTarget = curr;
       }
-      if (head > 120 && bestTarget !== -1) break;
+      if (bestTarget !== -1 && (isDeepUnknown || unseenAdj > 0) && head > 160) break;
     }
 
     for (const [dx, dy] of dirs) {
@@ -885,7 +1100,7 @@ export function findNearestUnvisitedPath(
     trace = parent[trace];
   }
   path.reverse();
-  return path.slice(0, 10);
+  return path.slice(0, 18);
 }
 
 export function findAdjacentSuspiciousWalls(maze: MazeData, pos: GridPos, radius = 1): GridPos[] {

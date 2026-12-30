@@ -1,11 +1,12 @@
 import React from 'react';
-import { GameState } from '../game/types';
+import { GameState, MAP_PATTERN_LABELS, MAX_DUNGEON_LEVEL } from '../game/types';
 import { HeroSprite } from './HeroSprite';
 
 interface ResultScreenProps {
   state: GameState;
   unlockInfo: { newUnlockedLevel: boolean; newCatalogCount: number } | null;
   onNextLevel: () => void;
+  onOpenEnding: () => void;
   onRematch: () => void;
   onBackToLobby: () => void;
 }
@@ -20,11 +21,14 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
   state,
   unlockInfo,
   onNextLevel,
+  onOpenEnding,
   onRematch,
   onBackToLobby,
 }) => {
   const result = state.result;
   if (!result) return null;
+  const isFinalLevelClear = result.victory && state.dungeonLevel >= MAX_DUNGEON_LEVEL;
+  const modeLabel = MAP_PATTERN_LABELS[state.mapPattern];
 
   const rankColors: Record<typeof result.rank, string> = {
     S: 'from-amber-300 via-yellow-400 to-amber-500 text-amber-200 border-amber-300 shadow-[0_0_30px_rgba(245,158,11,0.55)]',
@@ -39,17 +43,23 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
         {/* 勝敗ヘッダー */}
         <div className="text-center pt-1">
           <div className="text-xs font-black tracking-widest uppercase text-cyan-300">
-            魔王城 Lv.{state.dungeonLevel} — {result.victory ? 'VICTORY 魔王討伐成功！' : 'DEFEAT 遠征失敗...'}
+            {modeLabel} 魔王城 Lv.{state.dungeonLevel}/{MAX_DUNGEON_LEVEL} — {result.victory ? 'VICTORY 魔王討伐成功！' : 'DEFEAT 遠征失敗...'}
           </div>
 
-          {(unlockInfo?.newUnlockedLevel || (unlockInfo && unlockInfo.newCatalogCount > 0)) && (
+          {(isFinalLevelClear || unlockInfo?.newUnlockedLevel || (unlockInfo && unlockInfo.newCatalogCount > 0)) && (
             <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5">
-              {unlockInfo.newUnlockedLevel && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow animate-bounce">
-                  🎉 魔王城 Lv.{state.dungeonLevel + 1} 解放!!
+              {isFinalLevelClear ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-300 to-orange-400 text-slate-950 text-[10px] font-black shadow animate-bounce">
+                  👑 {modeLabel} 全{MAX_DUNGEON_LEVEL}階層 完全制覇!! エンディング解放!!
                 </span>
+              ) : (
+                unlockInfo?.newUnlockedLevel && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow animate-bounce">
+                    🎉 {modeLabel} Lv.{state.dungeonLevel + 1}/{MAX_DUNGEON_LEVEL} 解放!!
+                  </span>
+                )
               )}
-              {unlockInfo.newCatalogCount > 0 && (
+              {unlockInfo && unlockInfo.newCatalogCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-cyan-500/25 border border-cyan-400 text-cyan-200 text-[10px] font-black">
                   📖 図鑑 NEW +{unlockInfo.newCatalogCount}件（永続強化UP!）
                 </span>
@@ -162,17 +172,30 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
         </div>
       </div>
 
-      {/* 次のレベル・再戦＆ロビーボタン */}
+      {/* エンディング・次のレベル・再戦＆ロビーボタン */}
       <div className="mt-4 pt-2 border-t border-slate-800 flex flex-col gap-2">
-        {result.victory && (
+        {result.victory && !isFinalLevelClear && (
+          <div className="text-center text-[9.5px] font-bold text-cyan-200 bg-cyan-950/50 border border-cyan-500/40 rounded-lg py-1 px-2">
+            ✨ 生存した <strong className="text-amber-300">{result.survivors}名</strong> が次の階層へ引き継がれます！（Lv・アイテムはリセット／次階層前に1名まで解雇可）
+          </div>
+        )}
+        {isFinalLevelClear ? (
+          <button
+            type="button"
+            onClick={onOpenEnding}
+            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-slate-950 font-black text-sm shadow-[0_0_28px_rgba(250,204,21,0.65)] hover:brightness-110 active:scale-[0.98] transition animate-pulse"
+          >
+            👑 エンディングへ進む！（{modeLabel} 全{MAX_DUNGEON_LEVEL}階層完全制覇!!）
+          </button>
+        ) : result.victory ? (
           <button
             type="button"
             onClick={onNextLevel}
             className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-orange-500 text-slate-950 font-black text-sm shadow-[0_0_24px_rgba(245,158,11,0.5)] hover:brightness-110 active:scale-[0.98] transition"
           >
-            🔥 次の 魔王城 Lv.{state.dungeonLevel + 1} へ挑戦！
+            🔥 生存者を引き継いで {modeLabel} Lv.{state.dungeonLevel + 1}/{MAX_DUNGEON_LEVEL} へ！
           </button>
-        )}
+        ) : null}
         <div className="flex gap-2">
           <button
             type="button"

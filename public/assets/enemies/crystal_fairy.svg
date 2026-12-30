@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+
+  <defs>
+    <filter id="vol3d_enemy" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.0" specularConstant="0.52" specularExponent="20" lighting-color="#fff4e6" result="specRaw">
+        <fePointLight x="-45" y="-80" z="210"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#140814" flood-opacity="0.34" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="lit3d"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#06040a" flood-opacity="0.6"/>
+    </filter>
+
+    <filter id="gGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#291518" stop-opacity="0.48"/><stop offset="100%" stop-color="#291518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef9c3"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="40%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171"/><stop offset="50%" stop-color="#dc2626"/><stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/><stop offset="50%" stop-color="#9333ea"/><stop offset="100%" stop-color="#3b0764"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ecfeff"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#vol3d_enemy)">
+<ellipse cx="128" cy="224" rx="64" ry="12" fill="url(#sh)"/>
+  <g stroke="#3b2320" stroke-linecap="round" stroke-linejoin="round">
+
+  <g filter="url(#gGlow)">
+    <path d="M116 124 C60 64 26 78 36 122 C44 148 76 150 112 142 Z" fill="url(#cyan)" opacity="0.82" stroke-width="3.2"/>
+    <path d="M140 124 C196 64 230 78 220 122 C212 148 180 150 144 142 Z" fill="url(#cyan)" opacity="0.82" stroke-width="3.2"/>
+    <path d="M112 148 C68 158 54 190 78 200 C98 204 114 180 120 162 Z" fill="#f0abfc" opacity="0.8" stroke-width="3"/>
+    <path d="M144 148 C188 158 202 190 178 200 C158 204 142 180 136 162 Z" fill="#f0abfc" opacity="0.8" stroke-width="3"/>
+  </g>
+  <polygon points="128,128 158,176 128,214 98,176" fill="url(#cyan)" stroke-width="3.6"/>
+  <circle cx="128" cy="100" r="38" fill="#fff1f2" stroke-width="3.8"/>
+  <path d="M90 96 C92 56 164 56 166 96 C152 78 138 78 128 84 C118 78 104 78 90 96 Z" fill="url(#cyan)" stroke-width="3.4"/>
+  <polygon points="128,36 138,56 128,68 118,56" fill="#fef08a" stroke-width="2.6"/>
+  
+    <ellipse cx="112" cy="102" rx="9" ry="10.5" fill="#fff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="144" cy="102" rx="9.5" ry="11" fill="#fff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="111" cy="103" rx="6" ry="7.5" fill="#0ea5e9"/>
+    <ellipse cx="143" cy="103" rx="6.5" ry="8" fill="#0ea5e9"/>
+    <circle cx="111" cy="102" r="2.8" fill="#1e0f14"/><circle cx="143" cy="102" r="3" fill="#1e0f14"/>
+    <circle cx="114" cy="98.5" r="2.6" fill="#fff"/><circle cx="146" cy="98.5" r="2.8" fill="#fff"/>
+    <circle cx="110" cy="106" r="1.8" fill="#f0abfc" opacity="0.8"/><circle cx="142" cy="106" r="1.8" fill="#f0abfc" opacity="0.8"/>
+    
+  <path d="M122 118 Q128 124 134 118" fill="none" stroke="#3b2320" stroke-width="2.5"/>
+
+  </g>
+  </g>
+</svg>

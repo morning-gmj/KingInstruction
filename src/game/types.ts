@@ -1,8 +1,15 @@
-export type GamePhase = 'LOBBY' | 'LINEUP' | 'EXPLORING' | 'BOSS_BATTLE' | 'RESULT';
+export type GamePhase = 'LOBBY' | 'LINEUP' | 'EXPLORING' | 'BOSS_BATTLE' | 'RESULT' | 'ENDING';
+
+export const MAX_DUNGEON_LEVEL = 10;
 
 export type ExploreStage = 'EARLY' | 'MID' | 'LATE';
 
-export type MapPattern = 'BALANCED' | 'MAZE';
+export type MapPattern = 'NORMAL' | 'HARD';
+
+export const MAP_PATTERN_LABELS: Record<MapPattern, string> = {
+  NORMAL: 'ノーマル',
+  HARD: 'ハード',
+};
 
 /** 100×100 迷路グリッドの各タイル種別 */
 export type TileKind = 'WALL' | 'SUSPICIOUS_WALL' | 'FLOOR' | 'HIDDEN_PASSAGE';
@@ -19,6 +26,10 @@ export type RoomType =
   | 'DEMON_LORD';
 
 export type EnemySpriteId =
+  | 'bat'
+  | 'rat'
+  | 'mushroom'
+  | 'imp'
   | 'goblin'
   | 'skeleton'
   | 'slime'
@@ -50,9 +61,102 @@ export type EnemySpriteId =
   | 'chimera'
   | 'fallen_angel'
   | 'titan'
+  | 'metal_slime'
+  | 'golden_mimic'
+  | 'crystal_fairy'
+  | 'abyss_wyrm'
+  | 'death_emperor'
+  | 'chaos_golem'
   | 'demon_lord';
 
 export type TrapKind = 'SNARE' | 'POISON' | 'TELEPORT' | 'WIND';
+
+export type FacingDir = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
+/** ガチャ才能ランク（超有能SSR 〜 超ポンコツ無能Cまで明確な格差！） */
+export type HeroRarity = 'SSR' | 'SR' | 'R' | 'N' | 'C';
+
+export interface RarityMeta {
+  rarity: HeroRarity;
+  label: string;
+  shortLabel: string;
+  stars: string;
+  statMult: number;
+  speedMult: number;
+  inspectMult: number;
+  mentalResist: number;
+  clumsyMissChance: number;
+  badgeClass: string;
+  borderClass: string;
+}
+
+export const RARITY_META: Record<HeroRarity, RarityMeta> = {
+  SSR: {
+    rarity: 'SSR',
+    label: '超有能・伝説級',
+    shortLabel: 'SSR',
+    stars: '★★★★★',
+    statMult: 1.42,
+    speedMult: 1.22,
+    inspectMult: 1.5,
+    mentalResist: 0.55,
+    clumsyMissChance: 0,
+    badgeClass: 'bg-gradient-to-r from-amber-300 via-fuchsia-400 to-cyan-300 text-slate-950',
+    borderClass: 'border-amber-300 shadow-[0_0_16px_rgba(250,204,21,0.6)]',
+  },
+  SR: {
+    rarity: 'SR',
+    label: '有能・王宮精鋭',
+    shortLabel: 'SR',
+    stars: '★★★★',
+    statMult: 1.2,
+    speedMult: 1.1,
+    inspectMult: 1.22,
+    mentalResist: 0.78,
+    clumsyMissChance: 0,
+    badgeClass: 'bg-amber-400 text-slate-950',
+    borderClass: 'border-amber-400/80',
+  },
+  R: {
+    rarity: 'R',
+    label: '標準・一人前',
+    shortLabel: 'R',
+    stars: '★★★',
+    statMult: 1.0,
+    speedMult: 1.0,
+    inspectMult: 1.0,
+    mentalResist: 1.0,
+    clumsyMissChance: 0.02,
+    badgeClass: 'bg-sky-500 text-white',
+    borderClass: 'border-sky-400/70',
+  },
+  N: {
+    rarity: 'N',
+    label: '頼りない見習い',
+    shortLabel: 'N',
+    stars: '★★',
+    statMult: 0.82,
+    speedMult: 0.9,
+    inspectMult: 0.76,
+    mentalResist: 1.28,
+    clumsyMissChance: 0.1,
+    badgeClass: 'bg-slate-600 text-slate-100',
+    borderClass: 'border-slate-500',
+  },
+  C: {
+    rarity: 'C',
+    label: '超無能・ポンコツ',
+    shortLabel: 'C',
+    stars: '★',
+    statMult: 0.62,
+    speedMult: 0.78,
+    inspectMult: 0.45,
+    mentalResist: 1.65,
+    clumsyMissChance: 0.28,
+    badgeClass: 'bg-rose-900 text-rose-200 border border-rose-400/60',
+    borderClass: 'border-rose-700/80',
+  },
+};
 
 /** 全16職プレイアブル実装！ */
 export type JobId =
@@ -75,11 +179,20 @@ export type JobId =
 
 export type AnyJobId = JobId;
 
-/** 出撃前・並び順決定パートで扱うメンバー原案 */
+export type SquadId = 'A' | 'B' | 'C' | null;
+
+/** 出撃前・並び順決定で扱うメンバー原案 */
 export interface PartyMemberDraft {
   id: string;
   jobId: JobId;
   name: string;
+  rarity: HeroRarity;
+  talentTitle: string;
+  talentSummary: string;
+  /** 自由な班分け（null=単独、'A'/'B'/'C'=各班。1人+5人や2+4など完全自由！） */
+  squadId: SquadId;
+  /** 前の魔王城から生存引き継ぎされた勇者かどうか（レベル・アイテムはリセット） */
+  carriedOver?: boolean;
 }
 
 export type JobRole = 'VANGUARD' | 'MAGIC_SUPPORT' | 'EXPLORER' | 'TRICKSTER';
@@ -145,18 +258,22 @@ export const HERO_STATE_LABELS: Record<HeroState, string> = {
 
 export type HeroCommand = 'EXPLORE' | 'INSPECT' | 'REST' | 'REGROUP' | 'MOVE_TO_CELL';
 
-export type FormationMode = 'SOLO' | 'DUOS' | 'TRIOS';
+export type FormationMode = 'SOLO' | 'ONE_FIVE' | 'DUOS' | 'TRIOS' | 'CUSTOM';
 
-/** 消耗品アイテム（最大2枠・自動使用） */
+/** 消耗品アイテム（最大2〜3枠・自動使用） */
 export type ItemType =
   | 'POTION'
   | 'BOMB'
   | 'COMPASS'
   | 'SMOKE_BOMB'
   | 'ANTIDOTE'
-  | 'MEGA_ELIXIR';
+  | 'MEGA_ELIXIR'
+  | 'STAR_MAP'
+  | 'POWER_DRINK'
+  | 'REVIVE_FEATHER'
+  | 'WARP_CRYSTAL';
 
-/** 武装パワーアップ装備アイテム（全12種！レベルが上がると強化値もインフレ強化！） */
+/** 武装パワーアップ装備アイテム（全18種！レア敵や宝箱で伝説級を入手！） */
 export type EquipItemType =
   | 'HOLY_SWORD'
   | 'AEGIS_SHIELD'
@@ -169,7 +286,13 @@ export type EquipItemType =
   | 'MYTHRIL_MAIL'
   | 'BOOTS_OF_WIND'
   | 'CROWN_OF_KING'
-  | 'PHOENIX_AMULET';
+  | 'PHOENIX_AMULET'
+  | 'GOD_SLAYER'
+  | 'AEGIS_OF_GODS'
+  | 'SAGE_ROBE'
+  | 'LUCKY_DICE'
+  | 'VAMPIRE_FANG'
+  | 'DRAGON_HEART';
 
 export type AnyItemType = ItemType | EquipItemType;
 
@@ -238,6 +361,34 @@ export const ITEM_META: Record<ItemType, ItemMeta> = {
     emoji: '🌟',
     desc: 'HP・MP・精神力を完全回復！',
     spriteKey: 'mega_elixir',
+  },
+  STAR_MAP: {
+    type: 'STAR_MAP',
+    name: '魔王城の星図',
+    emoji: '🗺️',
+    desc: '60秒間コンパス表示＆周囲を広域マッピング！',
+    spriteKey: 'star_map',
+  },
+  POWER_DRINK: {
+    type: 'POWER_DRINK',
+    name: '鬼神の秘薬',
+    emoji: '⚡',
+    desc: '強敵戦で自動服用！25秒間 攻防+45%＆速度UP！',
+    spriteKey: 'power_drink',
+  },
+  REVIVE_FEATHER: {
+    type: 'REVIVE_FEATHER',
+    name: '蘇生の聖羽',
+    emoji: '🪶',
+    desc: '倒れた仲間を即座に戦線へ蘇生する！',
+    spriteKey: 'revive_feather',
+  },
+  WARP_CRYSTAL: {
+    type: 'WARP_CRYSTAL',
+    name: '集結の転移結晶',
+    emoji: '🔮',
+    desc: 'SOSの味方の元へ瞬間ワープして救援する！',
+    spriteKey: 'warp_crystal',
   },
 };
 
@@ -410,6 +561,90 @@ export const EQUIP_META: Record<EquipItemType, EquipMeta> = {
     bossMultBonus: 0.1,
     statText: '最大HP+45 / 自動復活+1回!!',
   },
+  GOD_SLAYER: {
+    type: 'GOD_SLAYER',
+    name: '神殺しの魔剣ラグナロク',
+    emoji: '⚡',
+    desc: 'レア敵が落とす究極の伝説魔剣',
+    spriteKey: 'god_slayer',
+    atkBonus: 26,
+    defBonus: 4,
+    hpBonus: 36,
+    mpBonus: 2,
+    speedBonus: 0.12,
+    bossMultBonus: 0.38,
+    statText: '攻撃+26 / 対魔王+38%!!',
+  },
+  AEGIS_OF_GODS: {
+    type: 'AEGIS_OF_GODS',
+    name: '絶対神盾オリハルコン',
+    emoji: '🌟',
+    desc: 'あらゆる災厄を弾き返す神代の盾',
+    spriteKey: 'aegis_of_gods',
+    atkBonus: 4,
+    defBonus: 16,
+    hpBonus: 90,
+    mpBonus: 1,
+    speedBonus: 0,
+    bossMultBonus: 0.14,
+    statText: '防御+16 / 最大HP+90!!',
+  },
+  SAGE_ROBE: {
+    type: 'SAGE_ROBE',
+    name: '星天の大賢者ローブ',
+    emoji: '🌌',
+    desc: '星々の魔力を纏う伝説の法衣',
+    spriteKey: 'sage_robe',
+    atkBonus: 16,
+    defBonus: 10,
+    hpBonus: 42,
+    mpBonus: 6,
+    speedBonus: 0.12,
+    bossMultBonus: 0.24,
+    statText: '攻+16 / 防+10 / MP+6!!',
+  },
+  LUCKY_DICE: {
+    type: 'LUCKY_DICE',
+    name: '運命の黄金ダイス',
+    emoji: '🎲',
+    desc: '奇跡の幸運を呼び込む秘宝',
+    spriteKey: 'lucky_dice',
+    atkBonus: 14,
+    defBonus: 8,
+    hpBonus: 40,
+    mpBonus: 2,
+    speedBonus: 0.18,
+    bossMultBonus: 0.22,
+    statText: '全ステ大幅UP / 速度+18%!!',
+  },
+  VAMPIRE_FANG: {
+    type: 'VAMPIRE_FANG',
+    name: '真祖の吸血牙',
+    emoji: '🩸',
+    desc: '攻撃するたびに体力を吸収する妖刀飾',
+    spriteKey: 'vampire_fang',
+    atkBonus: 20,
+    defBonus: 3,
+    hpBonus: 34,
+    mpBonus: 0,
+    speedBonus: 0.08,
+    bossMultBonus: 0.18,
+    statText: '攻撃+20 / 与ダメ22%HP吸収!!',
+  },
+  DRAGON_HEART: {
+    type: 'DRAGON_HEART',
+    name: '古竜の心臓',
+    emoji: '❤️‍🔥',
+    desc: '不死の再生力を授ける超レア秘宝',
+    spriteKey: 'dragon_heart',
+    atkBonus: 12,
+    defBonus: 9,
+    hpBonus: 110,
+    mpBonus: 2,
+    speedBonus: 0.05,
+    bossMultBonus: 0.2,
+    statText: 'HP+110 / 毎秒自動再生＆復活+1!!',
+  },
 };
 
 export type LogType =
@@ -439,14 +674,18 @@ export interface EnemyEntity {
   name: string;
   emoji: string;
   spriteId: EnemySpriteId;
-  /** 魔王との距離に応じた危険度ティア (1=外縁 〜 4=魔王親衛隊) */
-  tier: 1 | 2 | 3 | 4;
+  /** 危険度ティア (0=超弱い雑魚 〜 4=親衛隊, 5=災厄級の超強敵) */
+  tier: 0 | 1 | 2 | 3 | 4 | 5;
   hp: number;
   maxHp: number;
   atk: number;
   def: number;
   isStrong: boolean;
   isMimic: boolean;
+  /** レアお宝モンスター（逃走しやすいが倒せば超レア伝説装備確定！） */
+  isRareLoot?: boolean;
+  /** 災厄級の超強敵（見たら逃走推奨・撃破で超豪華報酬） */
+  isCalamity?: boolean;
   attackCooldown: number;
   exposedWeakness?: boolean;
   /** 移動する敵キャラクターの位置＆徘徊データ */
@@ -520,6 +759,11 @@ export interface Hero {
   jobName: string;
   emoji: string;
   accentColor: string;
+  /** ガチャ才能ランク＆二つ名（SSR超有能〜C超ポンコツの明確な格差！） */
+  rarity: HeroRarity;
+  talentTitle: string;
+  /** 現在の進行方向（上・下・左・右の方向別グラフィック切替用） */
+  facing: FacingDir;
   hp: number;
   maxHp: number;
   mp: number;
@@ -533,8 +777,14 @@ export interface Hero {
   exp: number;
   nextExp: number;
   levelUpAt: number;
-  /** 不死鳥の護符による自動復活残数 */
+  /** 不死鳥の護符・古竜の心臓による自動復活残数 */
   reviveCharges: number;
+  /** 吸血牙による与ダメージ吸収率 */
+  lifestealPct: number;
+  /** 古竜の心臓による毎秒HP自動回復 */
+  regenPerSec: number;
+  /** 鬼神の秘薬による強化終了時刻 */
+  powerDrinkUntil: number;
   /** 装備による対魔王特攻ボーナス累計 */
   bossMultBonus: number;
   /** 隠しパラメーター（0〜100）。通常時はUI非公開、デバッグモードのみ数値表示 */
@@ -609,11 +859,22 @@ export interface EncounterBanner {
   heroJobId: JobId;
   enemyName: string;
   enemySpriteId: EnemySpriteId;
-  enemyTier: 1 | 2 | 3 | 4;
+  enemyTier: 0 | 1 | 2 | 3 | 4 | 5;
   enemyHp: number;
   enemyAtk: number;
   isStrong: boolean;
   isAmbush: boolean;
+  isRareLoot?: boolean;
+  isCalamity?: boolean;
+  until: number;
+}
+
+/** 魔王の時間経過成長イベント・カットインデータ */
+export interface DemonLordEventBanner {
+  id: string;
+  title: string;
+  desc: string;
+  powerGain: number;
   until: number;
 }
 
@@ -696,7 +957,13 @@ export interface GameState {
   heroes: Hero[];
   selectedHeroId: string;
   formationMode: FormationMode;
+  /** キャラ間の5つのセパレータ（true=仕切りxあり、false=同パーティー連結。例: 123x45x6 → [F,F,T,F,T]） */
+  squadSeparators: boolean[];
   rallyActive: boolean;
+  /** 全員集合の目的地指定モード（マップ上の任意位置をタップして招集可能！） */
+  rallySelecting: boolean;
+  /** 全員集合の指定目標座標 */
+  rallyTargetPos: GridPos | null;
   regroupSelecting: boolean;
   mapOverlayOpen: boolean;
   mapAssignMode: 'NEAREST' | 'SELECTED';
@@ -707,6 +974,16 @@ export interface GameState {
   skills: KingSkillState;
   rescueCount: number;
   compassHint: CompassHint | null;
+  /** 魔王コンパスHUDが画面上に表示される終了時刻（秒） */
+  compassActiveUntil: number;
+  /** 時間経過＆魔王イベントでどんどん上昇する魔王戦力指数（100%起点→無制限上昇！） */
+  demonLordPower: number;
+  /** 魔王の覚醒段階（1=静観 〜 5=終末神） */
+  demonLordAwakening: number;
+  /** 次の魔王イベント発生予定時刻（秒） */
+  nextDemonEventAt: number;
+  /** 発生中の魔王イベント通知バナー */
+  demonLordEventBanner: DemonLordEventBanner | null;
   ancientBlessingStacks: number;
   bossBattle: BossBattleState | null;
   result: GameResult | null;

@@ -1,0 +1,345 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <filter id="vol3d_enemy" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.0" specularConstant="0.52" specularExponent="20" lighting-color="#fff4e6" result="specRaw">
+        <fePointLight x="-45" y="-80" z="210"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#140814" flood-opacity="0.34" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="lit3d"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#06040a" flood-opacity="0.6"/>
+    </filter>
+
+    <!-- Soft outer glow for magic & eyes -->
+    <filter id="dlGlow" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="dlSoftAura" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+
+    <!-- Floor shadow & magic sigil glow -->
+    <radialGradient id="dlFloorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3b0764" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#1e0a3c" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#090414" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Aristocratic anime chibi skin (matches Hero's soft radial shading!) -->
+    <radialGradient id="dlSkin" cx="46%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#fff7f9"/>
+      <stop offset="68%" stop-color="#f3dfe6"/>
+      <stop offset="100%" stop-color="#d5b8c8"/>
+    </radialGradient>
+
+    <!-- Flowing silver-lavender anime hair -->
+    <linearGradient id="dlHair" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#fff1f2"/>
+      <stop offset="45%" stop-color="#fecdd3"/>
+      <stop offset="100%" stop-color="#9f1239"/>
+    </linearGradient>
+    <linearGradient id="dlHairDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c4b5e8"/>
+      <stop offset="100%" stop-color="#6d5999"/>
+    </linearGradient>
+
+    <!-- Ruby-crimson anime iris -->
+    <linearGradient id="dlIris" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dc2626"/>
+      <stop offset="58%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#fef08a"/>
+    </linearGradient>
+
+    <!-- Glossy obsidian armor (matching Knight's metallic cel-shading!) -->
+    <linearGradient id="dlArmor" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#6d6496"/>
+      <stop offset="30%" stop-color="#352e54"/>
+      <stop offset="72%" stop-color="#1d1833"/>
+      <stop offset="100%" stop-color="#110d21"/>
+    </linearGradient>
+    <linearGradient id="dlArmorHi" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#94a3b8"/>
+      <stop offset="42%" stop-color="#3f1d38"/>
+      <stop offset="100%" stop-color="#180914"/>
+    </linearGradient>
+
+    <!-- Regal antique gold trim & crown -->
+    <linearGradient id="dlGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="35%" stop-color="#facc15"/>
+      <stop offset="72%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#92400e"/>
+    </linearGradient>
+
+    <!-- Sweeping curved demon horns -->
+    <linearGradient id="dlHorn" x1="0" y1="1" x2="0.4" y2="0">
+      <stop offset="0%" stop-color="#2e1b38"/>
+      <stop offset="45%" stop-color="#5b3a6e"/>
+      <stop offset="82%" stop-color="#d8b4fe"/>
+      <stop offset="100%" stop-color="#fef08a"/>
+    </linearGradient>
+
+    <!-- Royal crimson velvet cape -->
+    <linearGradient id="dlCapeOut" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="48%" stop-color="#e11d48"/>
+      <stop offset="100%" stop-color="#4c0519"/>
+    </linearGradient>
+    <linearGradient id="dlCapeIn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7f1d1d"/>
+      <stop offset="100%" stop-color="#2c0412"/>
+    </linearGradient>
+
+    <!-- Translucent dark-violet demon wing membrane -->
+    <linearGradient id="dlWingMem" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="48%" stop-color="#9f1239"/>
+      <stop offset="100%" stop-color="#3b0764"/>
+    </linearGradient>
+    <linearGradient id="dlWingBone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#584e82"/>
+      <stop offset="100%" stop-color="#1b1530"/>
+    </linearGradient>
+
+    <!-- Cursed Greatsword blade & energy slash -->
+    <linearGradient id="dlBlade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="28%" stop-color="#64748b"/>
+      <stop offset="68%" stop-color="#2e1b4d"/>
+      <stop offset="100%" stop-color="#130b24"/>
+    </linearGradient>
+    <linearGradient id="dlSlash" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.95"/>
+      <stop offset="48%" stop-color="#c084fc" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#fde047" stop-opacity="0.7"/>
+    </linearGradient>
+    <radialGradient id="dlOrb" cx="38%" cy="34%" r="62%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="28%" stop-color="#f9a8d4"/>
+      <stop offset="62%" stop-color="#c026d3"/>
+      <stop offset="100%" stop-color="#4c1d95" stop-opacity="0.85"/>
+    </radialGradient>
+  </defs>
+  <g filter="url(#vol3d_enemy)">
+<!-- Subtle background overlord aura & magic sigil beneath floating boots -->
+  <ellipse cx="258" cy="238" rx="160" ry="150" fill="#e11d48" opacity="0.36" filter="url(#dlSoftAura)"/>
+  <ellipse cx="256" cy="454" rx="146" ry="26" fill="url(#dlFloorShadow)"/>
+  <ellipse cx="256" cy="454" rx="112" ry="16" fill="none" stroke="#c084fc" stroke-width="2.5" stroke-dasharray="14 8" opacity="0.65"/>
+
+  <!-- All character linework uses Hero's warm dark-espresso outline (#382026) -->
+  <g stroke="#382026" stroke-linecap="round" stroke-linejoin="round">
+
+    
+              <g filter="url(#dlGlow)">
+                <path d="M126 390 C72 310 78 214 146 154 C112 228 116 308 164 366 Z" fill="#f97316" opacity="0.65" stroke="none"/>
+                <path d="M386 390 C440 310 434 214 366 154 C400 228 396 308 348 366 Z" fill="#f97316" opacity="0.65" stroke="none"/>
+              </g>
+            
+    <!-- ==================== 1. GRAND LAYERED DEMON WINGS ==================== -->
+              <path d="M210 278 C140 272 78 294 34 344 C78 348 116 344 152 362 C178 338 198 326 218 318 Z" fill="url(#dlWingMem)" stroke="#382026" stroke-width="4.8"/>
+              <path d="M302 278 C372 272 434 294 478 344 C434 348 396 344 360 362 C334 338 314 326 294 318 Z" fill="url(#dlWingMem)" stroke="#382026" stroke-width="4.8"/>
+            
+    <!-- Left wing (viewer's left) -->
+    <g>
+      <path d="M214 242 C152 178 86 116 32 104 C44 148 48 190 42 232 C68 214 86 218 96 234 C80 264 78 294 84 320 C114 296 140 296 156 310 C176 286 196 284 218 286 Z" fill="url(#dlWingMem)" stroke-width="5.2"/>
+      <!-- Wing membrane inner light ridges -->
+      <path d="M206 250 C148 196 92 146 48 124" fill="none" stroke="#c084fc" stroke-width="3" opacity="0.48"/>
+      <path d="M204 260 C150 226 112 224 94 234" fill="none" stroke="#a855f7" stroke-width="2.8" opacity="0.45"/>
+      <!-- Articulated wing bone spar & top talon -->
+      <path d="M218 236 C168 176 114 114 34 102 C56 88 74 86 86 102 C136 122 184 176 226 226 Z" fill="url(#dlWingBone)" stroke-width="4.8"/>
+      <path d="M40 104 L18 76 L58 92 Z" fill="url(#dlGold)" stroke-width="3.6"/>
+      <circle cx="96" cy="128" r="7" fill="url(#dlGold)" stroke-width="3"/>
+    </g>
+
+    <!-- Right wing (viewer's right) -->
+    <g>
+      <path d="M298 242 C360 178 426 116 480 104 C468 148 464 190 470 232 C444 214 426 218 416 234 C432 264 434 294 428 320 C398 296 372 296 356 310 C336 286 316 284 294 286 Z" fill="url(#dlWingMem)" stroke-width="5.2"/>
+      <path d="M306 250 C364 196 420 146 464 124" fill="none" stroke="#c084fc" stroke-width="3" opacity="0.48"/>
+      <path d="M308 260 C362 226 400 224 418 234" fill="none" stroke="#a855f7" stroke-width="2.8" opacity="0.45"/>
+      <path d="M294 236 C344 176 398 114 478 102 C456 88 438 86 426 102 C376 122 328 176 286 226 Z" fill="url(#dlWingBone)" stroke-width="4.8"/>
+      <path d="M472 104 L494 76 L454 92 Z" fill="url(#dlGold)" stroke-width="3.6"/>
+      <circle cx="416" cy="128" r="7" fill="url(#dlGold)" stroke-width="3"/>
+    </g>
+
+    <!-- ==================== 2. BILLOWING ROYAL CRIMSON CAPE ==================== -->
+    <path d="M188 260 C138 296 108 362 96 422 C132 406 164 414 194 430 C236 410 278 410 318 430 C352 414 388 408 424 424 C408 360 380 296 326 260 Z" fill="url(#dlCapeOut)" stroke-width="5.4"/>
+    <!-- Inner cape dark velvet shadow lining -->
+    <path d="M204 280 C172 326 154 374 146 414 C194 402 318 402 368 414 C360 374 342 326 308 280 Z" fill="url(#dlCapeIn)" stroke="none"/>
+    <!-- Golden cape hem trim -->
+    <path d="M104 414 C136 400 166 408 194 422 C236 404 278 404 318 422 C350 408 384 402 416 416" fill="none" stroke="url(#dlGold)" stroke-width="6"/>
+
+    <!-- ==================== 3. FLOATING ARMORED LEGS & BOOTS ==================== -->
+    <!-- Back right leg (slightly tucked) -->
+    <path d="M276 348 L306 392 L280 406 L256 364 Z" fill="#1e1836" stroke-width="4.8"/>
+    <path d="M276 386 L316 384 L326 436 C312 444 288 442 276 432 Z" fill="url(#dlArmor)" stroke-width="5"/>
+    <path d="M280 388 L314 386 L306 404 L282 402 Z" fill="url(#dlGold)" stroke-width="3.2"/>
+    <!-- Front left leg (stepping forward heroically) -->
+    <path d="M236 348 L210 398 L238 408 L256 362 Z" fill="#251e42" stroke-width="4.8"/>
+    <path d="M198 388 L244 392 L236 444 C216 450 188 446 184 434 Z" fill="url(#dlArmorHi)" stroke-width="5"/>
+    <!-- Golden knee guard & specular boot shine -->
+    <polygon points="222,374 240,390 222,404 204,390" fill="url(#dlGold)" stroke-width="3.6"/>
+    <path d="M206 414 L224 416 L220 434 L200 430 Z" fill="#ffffff" opacity="0.22" stroke="none"/>
+
+    <!-- ==================== 4. REGAL CHIBI OVERLORD TORSO & ARMOR ==================== -->
+    <!-- Armored waist tassets & crimson coat-tails -->
+    <path d="M192 324 L178 374 L216 368 L224 330 Z" fill="url(#dlArmor)" stroke-width="4.6"/>
+    <path d="M320 324 L334 374 L296 368 L288 330 Z" fill="url(#dlArmor)" stroke-width="4.6"/>
+    <path d="M224 334 L288 334 L278 394 L256 412 L234 394 Z" fill="url(#dlCapeOut)" stroke-width="4.6"/>
+    <path d="M256 340 L256 402" stroke="url(#dlGold)" stroke-width="4"/>
+
+    <!-- Sculpted Obsidian Breastplate -->
+    <path d="M198 250 L314 250 L306 336 L256 354 L206 336 Z" fill="url(#dlArmorHi)" stroke-width="5.2"/>
+    <!-- Metallic chest highlight & gold V-filigree -->
+    <path d="M214 260 L256 296 L298 260" fill="none" stroke="url(#dlGold)" stroke-width="6.5"/>
+    <path d="M222 308 L256 330 L290 308" fill="none" stroke="url(#dlGold)" stroke-width="4.5"/>
+    <!-- Glowing Demon Core Gem on Chest -->
+    <polygon points="256,274 274,296 256,320 238,296" fill="#ec4899" stroke="url(#dlGold)" stroke-width="4" filter="url(#dlGlow)"/>
+    <polygon points="256,282 264,294 256,304 248,294" fill="#fbcfe8" opacity="0.8" stroke="none"/>
+
+    <!-- Belt & Ruby Buckle -->
+    <rect x="200" y="318" width="112" height="18" rx="5" fill="#2e1038" stroke-width="4"/>
+    <rect x="242" y="313" width="28" height="28" rx="6" fill="url(#dlGold)" stroke-width="3.6"/>
+    <circle cx="256" cy="327" r="7" fill="#e11d48" stroke-width="2.4"/>
+
+    <!-- High Upturned Gothic Mantle Collar -->
+    <path d="M194 260 L158 196 L218 228 L294 228 L354 196 L318 260 Q256 278 194 260 Z" fill="url(#dlCapeOut)" stroke-width="4.8"/>
+    <path d="M164 202 L218 232 M348 202 L294 232" fill="none" stroke="url(#dlGold)" stroke-width="5"/>
+
+    <!-- Sleek Layered Obsidian-Gold Pauldrons -->
+    <path d="M156 266 C162 232 194 226 216 248 L204 288 C182 292 162 284 156 266 Z" fill="url(#dlArmor)" stroke-width="4.8"/>
+    <path d="M164 242 L138 226 L176 232 Z" fill="url(#dlGold)" stroke-width="3.6"/>
+    <path d="M160 270 Q186 284 206 278" fill="none" stroke="url(#dlGold)" stroke-width="4.5"/>
+
+    <path d="M356 266 C350 232 318 226 296 248 L308 288 C330 292 350 284 356 266 Z" fill="url(#dlArmor)" stroke-width="4.8"/>
+    <path d="M348 242 L374 226 L336 232 Z" fill="url(#dlGold)" stroke-width="3.6"/>
+    <path d="M352 270 Q326 284 306 278" fill="none" stroke="url(#dlGold)" stroke-width="4.5"/>
+
+    <!-- ==================== 5. CURSED GREATSWORD & DARK MAGIC ORB ==================== -->
+    <!-- Swirling anime energy crescent behind sword (echoing Hero's golden swoosh!) -->
+    <path d="M92 152 C28 214 22 332 118 408 C68 346 66 244 114 176 Z" fill="url(#dlSlash)" stroke="#f5d0fe" stroke-width="3" opacity="0.88"/>
+    <path d="M78 188 C44 246 46 324 102 384" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.72"/>
+
+    <!-- Left arm & armored gauntlet gripping Greatsword -->
+    <path d="M174 278 L138 308 L156 326 L192 296 Z" fill="url(#dlArmor)" stroke-width="4.8"/>
+    <circle cx="144" cy="316" r="16" fill="url(#dlArmorHi)" stroke-width="4.4"/>
+
+    <!-- Colossal Ornate Demon Greatsword "Abyssal Eclipse" -->
+    <g transform="translate(144, 316) rotate(-32)">
+      <!-- Blade -->
+      <path d="M-18 -20 L-26 -210 L0 -252 L26 -210 L18 -20 Z" fill="url(#dlBlade)" stroke="#382026" stroke-width="5"/>
+      <!-- Specular blade bevel & glowing crimson rune core -->
+      <path d="M0 -244 L18 -206 L12 -24 L0 -24 Z" fill="#ffffff" opacity="0.16" stroke="none"/>
+      <path d="M0 -42 L0 -214" stroke="#f43f5e" stroke-width="7" filter="url(#dlGlow)"/>
+      <path d="M0 -50 L0 -204" stroke="#ffe4e6" stroke-width="2.5"/>
+      <!-- Winged golden crossguard & ruby eye -->
+      <path d="M-54 -14 C-34 -34 34 -34 54 -14 L38 4 C20 -8 -20 -8 -38 4 Z" fill="url(#dlGold)" stroke="#382026" stroke-width="4.4"/>
+      <circle cx="0" cy="-14" r="10" fill="#ec4899" stroke="#382026" stroke-width="3"/>
+      <!-- Grip & pommel -->
+      <rect x="-8" y="0" width="16" height="44" rx="4" fill="#4c0519" stroke="#382026" stroke-width="4"/>
+      <circle cx="0" cy="52" r="12" fill="url(#dlGold)" stroke="#382026" stroke-width="4"/>
+    </g>
+
+    <!-- Right arm raised summoning a glowing Abyssal Flame Orb -->
+    <path d="M336 276 L376 254 L388 276 L346 300 Z" fill="url(#dlArmor)" stroke-width="4.8"/>
+    <circle cx="386" cy="262" r="15" fill="url(#dlArmorHi)" stroke-width="4.4"/>
+    <!-- Swirling crimson-violet magic orb -->
+    <g filter="url(#dlGlow)">
+      <path d="M398 182 C424 198 432 232 402 246 C374 236 374 202 398 182 Z" fill="#a855f7" opacity="0.72" stroke="none"/>
+      <circle cx="400" cy="222" r="28" fill="url(#dlOrb)" stroke="#f5d0fe" stroke-width="3.5"/>
+      <ellipse cx="400" cy="222" rx="40" ry="12" transform="rotate(-24 400 222)" fill="none" stroke="#f472b6" stroke-width="3.5"/>
+      <circle cx="390" cy="212" r="8" fill="#ffffff" opacity="0.88" stroke="none"/>
+    </g>
+
+    <!-- ==================== 6. HANDSOME CHIBI ANIME HEAD, HAIR, HORNS & CROWN ==================== -->
+    <!-- Flowing back hair -->
+    <path d="M160 150 C142 200 144 246 168 268 C196 272 224 260 256 260 C288 260 318 272 346 266 C368 242 368 194 352 148 Z" fill="url(#dlHairDark)" stroke-width="5"/>
+
+    <!-- Grand Sculpted Demon Horns (behind bangs, curving majestically up!) -->
+    <path d="M190 120 C138 100 108 58 134 26 C144 58 168 74 208 86 Z" fill="url(#dlHorn)" stroke-width="5"/>
+    <path d="M152 68 L174 82 M140 50 L160 64" stroke="#382026" stroke-width="3.4"/>
+    <path d="M168 96 L192 108" stroke="url(#dlGold)" stroke-width="7"/>
+
+    <path d="M322 120 C374 100 404 58 378 26 C368 58 344 74 304 86 Z" fill="url(#dlHorn)" stroke-width="5"/>
+    <path d="M360 68 L338 82 M372 50 L352 64" stroke="#382026" stroke-width="3.4"/>
+    <path d="M344 96 L320 108" stroke="url(#dlGold)" stroke-width="7"/>
+
+    <!-- Cute pointed demon ears -->
+    <path d="M168 178 L142 168 L156 198 L174 198 Z" fill="url(#dlSkin)" stroke-width="4.4"/>
+    <path d="M344 178 L370 168 L356 198 L338 198 Z" fill="url(#dlSkin)" stroke-width="4.4"/>
+
+    <!-- Chibi Anime Face Contour (3/4 subtle left turn matching Hero's exact proportion!) -->
+    <path d="M174 134 C180 86 330 86 340 136 C348 176 340 222 308 240 C276 254 228 254 198 238 C172 220 166 174 174 134 Z" fill="url(#dlSkin)" stroke-width="5.2"/>
+
+    <!-- Subtle anime cheek shadow & regal blush -->
+    <ellipse cx="196" cy="212" rx="13" ry="7" fill="#f472b6" opacity="0.22" stroke="none"/>
+    <ellipse cx="304" cy="212" rx="14" ry="7" fill="#f472b6" opacity="0.22" stroke="none"/>
+
+    <!-- Expressive Anime Overlord Eyes (exact Hero eye quality!) -->
+    <!-- Left eye (viewer's left, slightly narrower 3/4) -->
+    <g>
+      <ellipse cx="218" cy="186" rx="18" ry="21" fill="#ffffff" stroke="#382026" stroke-width="3.5"/>
+      <ellipse cx="216" cy="188" rx="12.5" ry="16" fill="url(#dlIris)" stroke="none"/>
+      <!-- Glowing bottom iris crescent -->
+      <ellipse cx="216" cy="197" rx="8.5" ry="5" fill="#fecdd3" opacity="0.78" stroke="none"/>
+      <!-- Sharp vertical demon slit pupil -->
+      <ellipse cx="216" cy="186" rx="4.5" ry="9" fill="#230b16" stroke="none"/>
+      <!-- Double crisp white catchlights -->
+      <circle cx="222" cy="179" r="5.5" fill="#ffffff" stroke="none"/>
+      <circle cx="210" cy="195" r="2.8" fill="#ffffff" stroke="none"/>
+      <!-- Thick charismatic upper lash arch -->
+      <path d="M196 174 Q216 158 238 175" fill="none" stroke="#382026" stroke-width="6.2"/>
+    </g>
+
+    <!-- Right eye (viewer's right, slightly wider) -->
+    <g>
+      <ellipse cx="288" cy="186" rx="20" ry="22" fill="#ffffff" stroke="#382026" stroke-width="3.5"/>
+      <ellipse cx="285" cy="188" rx="14" ry="17" fill="url(#dlIris)" stroke="none"/>
+      <ellipse cx="285" cy="197" rx="9.5" ry="5.5" fill="#fecdd3" opacity="0.78" stroke="none"/>
+      <ellipse cx="285" cy="186" rx="4.8" ry="9.5" fill="#230b16" stroke="none"/>
+      <circle cx="292" cy="179" r="6" fill="#ffffff" stroke="none"/>
+      <circle cx="278" cy="195" r="3" fill="#ffffff" stroke="none"/>
+      <path d="M265 175 Q287 158 310 174" fill="none" stroke="#382026" stroke-width="6.4"/>
+    </g>
+
+    <!-- Confident Aristocratic Eyebrows & Smirk with Tiny Fang -->
+    <path d="M198 158 L236 167 M308 158 L268 167" stroke="#382026" stroke-width="5.2"/>
+    <path d="M230 218 Q256 212 282 218 Q278 238 256 240 Q234 238 230 218 Z" fill="#881337" stroke="#382026" stroke-width="3.6"/><polygon points="238,218 243,229 248,218" fill="#fff" stroke="none"/><polygon points="264,218 269,229 274,218" fill="#fff" stroke="none"/>
+
+    <!-- Lush Layered Silver-Lavender Anime Hair & Spiky Bangs -->
+    <path d="M156 174 C146 116 184 62 256 60 C328 62 366 116 356 174 L344 188 L334 148 C326 164 318 176 308 184 L302 140 C288 158 276 172 262 180 L256 138 C240 160 226 172 212 180 L206 142 C194 162 182 174 170 188 Z" fill="url(#dlHair)" stroke-width="5.2"/>
+    <!-- Anime Hair Gloss Highlight Band (just like Hero's hair sheen!) -->
+    <path d="M188 104 Q256 76 324 106 Q292 98 264 104 Q236 96 188 104 Z" fill="#ffffff" opacity="0.72" stroke="none"/>
+    <path d="M196 122 Q222 110 244 118 M274 116 Q300 110 318 122" fill="none" stroke="#a78bfa" stroke-width="3.2" opacity="0.55"/>
+
+    <!-- Ornate Royal Golden Demon Crown -->
+    <path d="M202 88 L194 40 L226 68 L256 26 L286 68 L318 40 L310 88 Q256 74 202 88 Z" fill="url(#dlGold)" stroke-width="4.8"/>
+    <!-- Crown Royal Gems -->
+    <polygon points="256,48 268,66 256,82 244,66" fill="#ec4899" stroke="#382026" stroke-width="3.2" filter="url(#dlGlow)"/>
+    <circle cx="216" cy="72" r="6" fill="#c084fc" stroke="#382026" stroke-width="2.6"/>
+    <circle cx="296" cy="72" r="6" fill="#c084fc" stroke="#382026" stroke-width="2.6"/>
+
+    
+              <path d="M214 68 C226 12 246 42 256 4 C266 42 286 12 298 68 Z" fill="#f97316" opacity="0.78" filter="url(#dlGlow)" stroke="none"/>
+            
+    <!-- Floating Golden-Violet Sparkles & Dark Feathers -->
+    <g stroke="none">
+      <polygon points="104,132 108,144 120,148 108,152 104,164 100,152 88,148 100,144" fill="#fde047" filter="url(#dlGlow)"/>
+      <polygon points="418,148 421,158 431,161 421,164 418,174 415,164 405,161 415,158" fill="#f0abfc" filter="url(#dlGlow)"/>
+      <circle cx="130" cy="364" r="5" fill="#f472b6" opacity="0.85"/>
+      <circle cx="386" cy="346" r="6" fill="#c084fc" opacity="0.8"/>
+      <circle cx="432" cy="278" r="4" fill="#fde047" opacity="0.9"/>
+    </g>
+  </g>
+  </g>
+</svg>
+

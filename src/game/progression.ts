@@ -1,13 +1,19 @@
-import { EnemySpriteId, EQUIP_META, ITEM_META } from './types';
+import { EnemySpriteId, EQUIP_META, ITEM_META, MapPattern, MAX_DUNGEON_LEVEL } from './types';
 
 const STORAGE_KEY = 'king_orders_progression_v1';
 
 export interface ProgressionData {
   maxUnlockedLevel: number;
+  hasClearedAllLevels: boolean;
+  /** 難易度（ノーマル / ハード）別の解放レベル（各1〜10） */
+  maxUnlockedLevelByMode: Record<MapPattern, number>;
+  /** 難易度別のLv.10完全制覇フラグ */
+  hasClearedAllByMode: Record<MapPattern, boolean>;
   totalClears: number;
   totalRescues: number;
   totalEnemiesDefeated: number;
   bestClearTimeSec: number | null;
+  gachaTickets: number;
   seenEnemyIds: EnemySpriteId[];
   collectedItemKeys: string[];
 }
@@ -17,6 +23,10 @@ export const ALL_ENEMY_CATALOG: Array<{
   name: string;
   tierLabel: string;
 }> = [
+  { spriteId: 'bat', name: 'ダンジョンバット', tierLabel: 'Tier 0 (雑魚)' },
+  { spriteId: 'rat', name: '地下大ネズミ', tierLabel: 'Tier 0 (雑魚)' },
+  { spriteId: 'mushroom', name: '胞子マッシュルーム', tierLabel: 'Tier 0 (雑魚)' },
+  { spriteId: 'imp', name: 'いたずらインプ', tierLabel: 'Tier 0 (雑魚)' },
   { spriteId: 'goblin', name: 'ゴブリン精鋭兵', tierLabel: 'Tier 1' },
   { spriteId: 'kobold', name: 'コボルド斥候兵', tierLabel: 'Tier 1' },
   { spriteId: 'slime', name: 'ヴェノムスライム', tierLabel: 'Tier 1' },
@@ -48,6 +58,12 @@ export const ALL_ENEMY_CATALOG: Array<{
   { spriteId: 'hydra', name: '深淵のヒドラ', tierLabel: 'Tier 4' },
   { spriteId: 'fallen_angel', name: '漆黒の堕天使セラフ', tierLabel: 'Tier 4' },
   { spriteId: 'titan', name: '古神タイタン・コロッサス', tierLabel: 'Tier 4' },
+  { spriteId: 'metal_slime', name: 'メタルキングスライム', tierLabel: '✨ RARE LOOT' },
+  { spriteId: 'golden_mimic', name: '黄金の王家ミミック', tierLabel: '✨ RARE LOOT' },
+  { spriteId: 'crystal_fairy', name: '秘宝のクリスタル妖精', tierLabel: '✨ RARE LOOT' },
+  { spriteId: 'abyss_wyrm', name: '終焉の深淵竜バハムート', tierLabel: '☠️ 災厄級' },
+  { spriteId: 'death_emperor', name: '冥界皇帝ハデス', tierLabel: '☠️ 災厄級' },
+  { spriteId: 'chaos_golem', name: '破滅の魔神機カイザー', tierLabel: '☠️ 災厄級' },
   { spriteId: 'demon_lord', name: '魔王ヴァルゴス', tierLabel: 'FINAL BOSS' },
 ];
 
@@ -74,10 +90,14 @@ export const ALL_ITEM_CATALOG: Array<{
 export function getDefaultProgression(): ProgressionData {
   return {
     maxUnlockedLevel: 1,
+    hasClearedAllLevels: false,
+    maxUnlockedLevelByMode: { NORMAL: 1, HARD: 1 },
+    hasClearedAllByMode: { NORMAL: false, HARD: false },
     totalClears: 0,
     totalRescues: 0,
     totalEnemiesDefeated: 0,
     bestClearTimeSec: null,
+    gachaTickets: 5,
     seenEnemyIds: [],
     collectedItemKeys: [],
   };
@@ -89,18 +109,46 @@ export function loadProgression(): ProgressionData {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return getDefaultProgression();
     const parsed = JSON.parse(raw) as Partial<ProgressionData>;
+    const clampLv = (v: unknown, fallback = 1) =>
+      Math.min(MAX_DUNGEON_LEVEL, Math.max(1, typeof v === 'number' ? Math.floor(v) : fallback));
+    const legacyLv = clampLv(parsed.maxUnlockedLevel, 1);
+    const normalLv = clampLv(parsed.maxUnlockedLevelByMode?.NORMAL, legacyLv);
+    const hardLv = clampLv(parsed.maxUnlockedLevelByMode?.HARD, 1);
+    const normalClear = Boolean(parsed.hasClearedAllByMode?.NORMAL ?? parsed.hasClearedAllLevels);
+    const hardClear = Boolean(parsed.hasClearedAllByMode?.HARD);
     return {
-      maxUnlockedLevel: Math.max(1, parsed.maxUnlockedLevel ?? 1),
+      maxUnlockedLevel: Math.max(normalLv, hardLv),
+      hasClearedAllLevels: normalClear || hardClear,
+      maxUnlockedLevelByMode: { NORMAL: normalLv, HARD: hardLv },
+      hasClearedAllByMode: { NORMAL: normalClear, HARD: hardClear },
       totalClears: parsed.totalClears ?? 0,
       totalRescues: parsed.totalRescues ?? 0,
       totalEnemiesDefeated: parsed.totalEnemiesDefeated ?? 0,
       bestClearTimeSec: parsed.bestClearTimeSec ?? null,
+      gachaTickets: Math.max(0, parsed.gachaTickets ?? 5),
       seenEnemyIds: Array.isArray(parsed.seenEnemyIds) ? parsed.seenEnemyIds : [],
       collectedItemKeys: Array.isArray(parsed.collectedItemKeys) ? parsed.collectedItemKeys : [],
     };
   } catch {
     return getDefaultProgression();
   }
+}
+
+export function resetDungeonLevelProgress(
+  prev: ProgressionData,
+  mode: MapPattern = 'NORMAL'
+): ProgressionData {
+  const nextByMode: Record<MapPattern, number> = {
+    ...prev.maxUnlockedLevelByMode,
+    [mode]: 1,
+  };
+  const next: ProgressionData = {
+    ...prev,
+    maxUnlockedLevelByMode: nextByMode,
+    maxUnlockedLevel: Math.max(nextByMode.NORMAL, nextByMode.HARD),
+  };
+  saveProgression(next);
+  return next;
 }
 
 export function saveProgression(data: ProgressionData): void {
@@ -130,6 +178,7 @@ export function recordMatchIntoProgression(
   prev: ProgressionData,
   params: {
     victory: boolean;
+    mapPattern: MapPattern;
     dungeonLevel: number;
     clearTimeSec: number;
     rescueCount: number;
@@ -147,9 +196,21 @@ export function recordMatchIntoProgression(
   if (params.victory) enemySet.add('demon_lord');
 
   const afterCount = enemySet.size + itemSet.size;
-  const nextUnlocked = params.victory
-    ? Math.max(prev.maxUnlockedLevel, params.dungeonLevel + 1)
-    : prev.maxUnlockedLevel;
+  const mode = params.mapPattern;
+  const prevModeUnlocked = prev.maxUnlockedLevelByMode[mode] ?? 1;
+  const nextModeUnlocked = params.victory
+    ? Math.min(MAX_DUNGEON_LEVEL, Math.max(prevModeUnlocked, params.dungeonLevel + 1))
+    : prevModeUnlocked;
+  const nextUnlockedByMode: Record<MapPattern, number> = {
+    ...prev.maxUnlockedLevelByMode,
+    [mode]: nextModeUnlocked,
+  };
+  const nextClearedByMode: Record<MapPattern, boolean> = {
+    ...prev.hasClearedAllByMode,
+    [mode]:
+      prev.hasClearedAllByMode[mode] ||
+      (params.victory && params.dungeonLevel >= MAX_DUNGEON_LEVEL),
+  };
 
   const bestTime = params.victory
     ? prev.bestClearTimeSec === null
@@ -158,11 +219,15 @@ export function recordMatchIntoProgression(
     : prev.bestClearTimeSec;
 
   const next: ProgressionData = {
-    maxUnlockedLevel: nextUnlocked,
+    maxUnlockedLevel: Math.max(nextUnlockedByMode.NORMAL, nextUnlockedByMode.HARD),
+    hasClearedAllLevels: nextClearedByMode.NORMAL || nextClearedByMode.HARD,
+    maxUnlockedLevelByMode: nextUnlockedByMode,
+    hasClearedAllByMode: nextClearedByMode,
     totalClears: prev.totalClears + (params.victory ? 1 : 0),
     totalRescues: prev.totalRescues + params.rescueCount,
     totalEnemiesDefeated: prev.totalEnemiesDefeated + params.enemiesDefeated,
     bestClearTimeSec: bestTime,
+    gachaTickets: prev.gachaTickets + (params.victory ? 2 : 1),
     seenEnemyIds: Array.from(enemySet),
     collectedItemKeys: Array.from(itemSet),
   };
@@ -170,7 +235,7 @@ export function recordMatchIntoProgression(
   saveProgression(next);
   return {
     next,
-    newUnlockedLevel: nextUnlocked > prev.maxUnlockedLevel,
+    newUnlockedLevel: nextModeUnlocked > prevModeUnlocked,
     newCatalogCount: Math.max(0, afterCount - beforeCount),
   };
 }

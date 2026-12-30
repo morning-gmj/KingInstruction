@@ -59,9 +59,9 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
         {/* 累計レコード */}
         <div className="grid grid-cols-4 gap-1 px-3 py-2 bg-dungeon-900/80 border-b border-slate-800 text-center">
           <div className="rounded-lg bg-slate-950/80 border border-slate-800 py-1">
-            <div className="text-[8px] text-slate-400">到達Lv</div>
-            <div className="text-xs font-black text-amber-300 tabular-nums">
-              Lv.{progression.maxUnlockedLevel}
+            <div className="text-[8px] text-slate-400">到達Lv(N/H)</div>
+            <div className="text-[10.5px] font-black text-amber-300 tabular-nums">
+              {progression.maxUnlockedLevelByMode.NORMAL}/{progression.maxUnlockedLevelByMode.HARD}
             </div>
           </div>
           <div className="rounded-lg bg-slate-950/80 border border-slate-800 py-1">

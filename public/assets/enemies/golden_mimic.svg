@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+
+  <defs>
+    <filter id="vol3d_enemy" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.0" specularConstant="0.52" specularExponent="20" lighting-color="#fff4e6" result="specRaw">
+        <fePointLight x="-45" y="-80" z="210"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#140814" flood-opacity="0.34" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="lit3d"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#06040a" flood-opacity="0.6"/>
+    </filter>
+
+    <filter id="gGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#291518" stop-opacity="0.48"/><stop offset="100%" stop-color="#291518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef9c3"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="40%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171"/><stop offset="50%" stop-color="#dc2626"/><stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/><stop offset="50%" stop-color="#9333ea"/><stop offset="100%" stop-color="#3b0764"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ecfeff"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#vol3d_enemy)">
+<ellipse cx="128" cy="224" rx="64" ry="12" fill="url(#sh)"/>
+  <g stroke="#3b2320" stroke-linecap="round" stroke-linejoin="round">
+
+  <g filter="url(#gGlow)">
+    <polygon points="34,74 38,86 50,90 38,94 34,106 30,94 18,90 30,86" fill="#fef08a" stroke="none"/>
+    <polygon points="222,68 226,80 238,84 226,88 222,100 218,88 206,84 218,80" fill="#fef08a" stroke="none"/>
+  </g>
+  <path d="M52 104 L66 44 Q128 20 190 44 L204 104 Z" fill="url(#gold)" stroke-width="4.2"/>
+  <path d="M74 48 L84 104 M128 32 L128 104 M182 48 L172 104" stroke="#ffffff" stroke-width="5" opacity="0.65"/>
+  <path d="M56 104 L200 104 L194 156 L62 156 Z" fill="#4c0519" stroke-width="3.6"/>
+  
+    <ellipse cx="102" cy="124" rx="9" ry="10.5" fill="#fff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="152" cy="124" rx="9.5" ry="11" fill="#fff" stroke="#3b2320" stroke-width="2.4"/>
+    <ellipse cx="101" cy="125" rx="6" ry="7.5" fill="#06b6d4"/>
+    <ellipse cx="151" cy="125" rx="6.5" ry="8" fill="#06b6d4"/>
+    <circle cx="101" cy="124" r="2.8" fill="#1e0f14"/><circle cx="151" cy="124" r="3" fill="#1e0f14"/>
+    <circle cx="104" cy="120.5" r="2.6" fill="#fff"/><circle cx="154" cy="120.5" r="2.8" fill="#fff"/>
+    <circle cx="100" cy="128" r="1.8" fill="#ecfeff" opacity="0.8"/><circle cx="150" cy="128" r="1.8" fill="#ecfeff" opacity="0.8"/>
+    <path d="M93 113 L110 117 M161 113 L144 117" stroke="#3b2320" stroke-width="3.2"/>
+  <polygon points="72,104 82,124 92,104" fill="#fef9c3" stroke-width="2.4"/>
+  <polygon points="118,104 128,128 138,104" fill="#fef9c3" stroke-width="2.4"/>
+  <polygon points="164,104 174,124 184,104" fill="#fef9c3" stroke-width="2.4"/>
+  <path d="M60 152 L196 152 L188 214 L68 214 Z" fill="url(#gold)" stroke-width="4.2"/>
+  <polygon points="128,162 146,182 128,202 110,182" fill="#38bdf8" stroke="#ecfeff" stroke-width="3"/>
+
+  </g>
+  </g>
+</svg>

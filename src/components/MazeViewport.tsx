@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BG_ASSETS,
+  getDemonLordSpriteUrl,
   getEnemySpriteUrl,
   getItemSpriteUrl,
   resolveHeroActionPose,
 } from '../game/assets';
 import { isPositionInAnyHeroSight } from '../game/engine';
-import { findAdjacentSuspiciousWalls, posKey, tileIdx } from '../game/mapGenerator';
+import { findAdjacentSuspiciousWalls, getDirectionLabel, posKey, tileIdx } from '../game/mapGenerator';
 import {
   EQUIP_META,
   GameState,
@@ -14,6 +15,7 @@ import {
   HERO_STATE_LABELS,
   Hero,
   ITEM_META,
+  RARITY_META,
   SEEN_MAPPED,
   SEEN_VISITED,
   TILE_FLOOR,
@@ -25,6 +27,7 @@ import { HeroSprite } from './HeroSprite';
 
 interface MazeViewportProps {
   state: GameState;
+  followSignal: number;
   onSelectHero: (heroId: string) => void;
   onTapWorldTile: (pos: GridPos) => void;
   onInspectCommand: () => void;
@@ -49,6 +52,7 @@ function getMiniStateTag(hero: Hero, inCombat: boolean): { icon: string; text: s
 
 export const MazeViewport: React.FC<MazeViewportProps> = ({
   state,
+  followSignal,
   onSelectHero,
   onTapWorldTile,
   onInspectCommand,
@@ -58,13 +62,38 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [viewSize, setViewSize] = useState({ w: 396, h: 460 });
   const [hideCombatModal, setHideCombatModal] = useState(false);
+  // スワイプ後はキャラを追跡しない自由固定カメラ（キャラタップ時のみ追従復帰！）
+  const [followMode, setFollowMode] = useState(true);
+  const [freeCam, setFreeCam] = useState<{ x: number; y: number }>({
+    x: state.startPos.x,
+    y: state.startPos.y,
+  });
+  const dragRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origCamX: number;
+    origCamY: number;
+    movedPx: number;
+  }>({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    origCamX: state.startPos.x,
+    origCamY: state.startPos.y,
+    movedPx: 0,
+  });
 
   const selectedHero =
     state.heroes.find((h) => h.id === state.selectedHeroId) ?? state.heroes[0];
 
+  // マップ上・下画面どちらからでもキャラをタップしたら追跡モードへ復帰！
   useEffect(() => {
     setHideCombatModal(false);
-  }, [state.selectedHeroId]);
+    setFollowMode(true);
+  }, [state.selectedHeroId, followSignal]);
 
   // ビューポート寸法監視
   useEffect(() => {
@@ -82,15 +111,22 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // カメラ中心ワールド座標（選択中勇者の滑らか補間位置）
-  const camWorldX = selectedHero.moveTarget
+  // カメラ中心ワールド座標：followMode=true時は選択勇者を追跡、スワイプ後(false)は固定位置を維持！
+  const heroWorldX = selectedHero.moveTarget
     ? selectedHero.position.x +
       (selectedHero.moveTarget.x - selectedHero.position.x) * selectedHero.moveProgress
     : selectedHero.position.x;
-  const camWorldY = selectedHero.moveTarget
+  const heroWorldY = selectedHero.moveTarget
     ? selectedHero.position.y +
       (selectedHero.moveTarget.y - selectedHero.position.y) * selectedHero.moveProgress
     : selectedHero.position.y;
+  const camWorldX = followMode
+    ? heroWorldX
+    : Math.max(0, Math.min(state.maze.width - 1, freeCam.x));
+  const camWorldY = followMode
+    ? heroWorldY
+    : Math.max(0, Math.min(state.maze.height - 1, freeCam.y));
+  const isPanned = !followMode;
 
   const worldToScreen = (wx: number, wy: number) => ({
     sx: viewSize.w / 2 + (wx - camWorldX) * TILE_PX,
@@ -309,18 +345,90 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
       }
     }
 
+    // 4. 全員集合の指定地点ビーコン（マップ上の任意位置へ招集したとき黄金リングを表示！）
+    if (state.rallyActive && state.rallyTargetPos) {
+      const rx = viewSize.w / 2 + (state.rallyTargetPos.x - camWorldX) * TILE_PX;
+      const ry = viewSize.h / 2 + (state.rallyTargetPos.y - camWorldY) * TILE_PX;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 11 + pulse * 5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.font = '14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🚩', rx, ry);
+    }
+
     ctx.restore();
   }, [state, camWorldX, camWorldY, viewSize]);
 
-  // キャンバス直接タップでタイル座標へ移動・怪しい壁調査指示
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const clickY = e.clientY - rect.top;
-    const wx = Math.round(camWorldX + (clickX - viewSize.w / 2) / TILE_PX);
-    const wy = Math.round(camWorldY + (clickY - viewSize.h / 2) / TILE_PX);
-    onTapWorldTile({ x: wx, y: wy });
+  // スワイプ＆マウスドラッグで自由固定カメラへ移行 ＋ 短タップでの移動・全員集合先指定
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origCamX: camWorldX,
+      origCamY: camWorldY,
+      movedPx: 0,
+    };
   };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    dragRef.current.movedPx = Math.max(dragRef.current.movedPx, Math.hypot(dx, dy));
+    if (dragRef.current.movedPx >= 6) {
+      const nextX = Math.max(
+        0,
+        Math.min(state.maze.width - 1, dragRef.current.origCamX - dx / TILE_PX)
+      );
+      const nextY = Math.max(
+        0,
+        Math.min(state.maze.height - 1, dragRef.current.origCamY - dy / TILE_PX)
+      );
+      setFollowMode(false);
+      setFreeCam({ x: nextX, y: nextY });
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+    const wasTap = dragRef.current.movedPx < 8;
+    dragRef.current.active = false;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (wasTap) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      const wx = Math.round(camWorldX + (clickX - viewSize.w / 2) / TILE_PX);
+      const wy = Math.round(camWorldY + (clickY - viewSize.h / 2) / TILE_PX);
+      onTapWorldTile({ x: wx, y: wy });
+    }
+  };
+
+  const compassActive = state.compassActiveUntil > state.elapsedSec;
+  const compassRemain = Math.max(0, Math.ceil(state.compassActiveUntil - state.elapsedSec));
+  const compassAngleDeg =
+    (Math.atan2(
+      state.demonLordPos.y - selectedHero.position.y,
+      state.demonLordPos.x - selectedHero.position.x
+    ) *
+      180) /
+      Math.PI +
+    90;
+  const compassDist =
+    Math.abs(state.demonLordPos.x - selectedHero.position.x) +
+    Math.abs(state.demonLordPos.y - selectedHero.position.y);
+  const compassDirLabel = getDirectionLabel(selectedHero.position, state.demonLordPos);
 
   // 現在選択キャラが参加中の戦闘敵（移動敵対応：距離3以内の進行中戦闘を検出）
   const activeEnemy =
@@ -434,11 +542,15 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
         style={{ backgroundImage: `url(${bgUrl})` }}
       />
 
-      {/* 100×100 カメラ追従 迷路 Canvas */}
+      {/* 160×160 スワイプ＆ドラッグ対応 迷路 Canvas */}
       <canvas
         ref={canvasRef}
-        onClick={handleCanvasClick}
-        className="absolute inset-0 w-full h-full cursor-crosshair"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{ touchAction: 'none' }}
+        className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
       />
 
       {/* スタート地点専用：魔王城の入口（大城門）グラフィック */}
@@ -499,7 +611,11 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                   <div className="relative flex items-center justify-center">
                     <span
                       className={`absolute -bottom-0.5 w-8 h-2.5 rounded-full blur-[2px] ${
-                        enemy.tier >= 4
+                        enemy.isRareLoot
+                          ? 'bg-amber-300/90 animate-pulse'
+                          : enemy.isCalamity
+                          ? 'bg-rose-500/95 animate-pulse'
+                          : enemy.tier >= 4
                           ? 'bg-purple-500/80'
                           : enemy.isStrong
                           ? 'bg-red-500/75'
@@ -510,20 +626,30 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                       src={getEnemySpriteUrl(enemy.spriteId)}
                       alt={enemy.name}
                       className={`${
-                        enemy.tier >= 4
+                        enemy.isCalamity
+                          ? 'w-14 h-14'
+                          : enemy.tier >= 4
                           ? 'w-12 h-12'
-                          : enemy.isStrong
+                          : enemy.isStrong || enemy.isRareLoot
                           ? 'w-11 h-11'
                           : 'w-9 h-9'
                       } object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.95)] ${
                         enemy.inCombat ? 'animate-shake' : 'animate-floatSlow'
                       }`}
                     />
-                    {enemy.tier >= 3 && (
+                    {enemy.isRareLoot ? (
+                      <span className="absolute -top-1.5 -right-2 text-[7px] px-1 rounded bg-amber-400 text-slate-950 font-black border border-yellow-100 animate-bounce">
+                        ✨RARE
+                      </span>
+                    ) : enemy.isCalamity ? (
+                      <span className="absolute -top-1.5 -right-2 text-[7px] px-1 rounded bg-rose-600 text-white font-black border border-rose-200 animate-pulse">
+                        ☠️災厄
+                      </span>
+                    ) : enemy.tier >= 3 ? (
                       <span className="absolute -top-1 -right-1 text-[7px] px-1 rounded bg-purple-700 text-white font-black border border-purple-300">
                         ★{enemy.tier}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   <div className="w-10 h-1 bg-slate-950/90 rounded-full overflow-hidden border border-red-500/70 -mt-0.5">
                     <div
@@ -554,6 +680,17 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
               hero.aiState === 'ASSISTING' ||
               state.elapsedSec - hero.lastSpeechAt < 5.5);
 
+          // メッセージ・吹き出しの重要度順 z-index（SOS最前面 > 選択中 > 戦闘/援護 > 瘴気/弱気 > 通常）
+          const heroZIndex = hero.isSos
+            ? 38
+            : isSelected
+            ? 34
+            : inCombat || hero.aiState === 'ASSISTING'
+            ? 30
+            : hero.omenLevel >= 1 || isLowMental
+            ? 26
+            : 22;
+
           return (
             <div
               key={hero.id}
@@ -561,10 +698,9 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                 left: `${sx}px`,
                 top: `${sy}px`,
                 transform: 'translate(-50%, -50%)',
+                zIndex: heroZIndex,
               }}
-              className={`absolute flex flex-col items-center ${
-                isSelected ? 'z-30' : hero.isSos ? 'z-25' : 'z-20'
-              }`}
+              className="absolute flex flex-col items-center"
             >
               {/* 頭上の吹き出しセリフ（各キャラクターのすぐ上！） */}
               {showSpeech && hero.lastSpeech && (
@@ -616,6 +752,7 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                 <HeroSprite
                   jobId={hero.jobId}
                   pose={pose}
+                  facing={hero.facing}
                   alt={hero.name}
                   dead={hero.hp <= 0}
                   className={`relative drop-shadow-[0_4px_6px_rgba(0,0,0,0.95)] transition-transform ${
@@ -678,7 +815,12 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                         {hero.squadId}班
                       </span>
                     )}
-                    <span className="font-black text-white truncate max-w-[40px]">
+                    <span
+                      className={`px-1 py-0.2 rounded text-[6.5px] font-black shrink-0 leading-tight ${RARITY_META[hero.rarity].badgeClass}`}
+                    >
+                      {hero.rarity}
+                    </span>
+                    <span className="font-black text-white truncate max-w-[38px]">
                       {hero.name}
                     </span>
                     <span className="text-[7px] font-black text-amber-300 shrink-0 tabular-nums">
@@ -797,27 +939,40 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
         ))}
       </div>
 
-      {/* 上端HUD：カメラ対象座標・怪しい壁ボタン・グローバルアラート */}
-      <div className="absolute top-1.5 left-2 right-2 z-30 flex flex-col gap-1 pointer-events-none">
+      {/* 上端HUD：カメラ対象座標・全員集合案内・重要度付きグローバルアラート（常に吹き出しより前面 z-55） */}
+      <div className="absolute top-1.5 left-2 right-2 z-[55] flex flex-col gap-1 pointer-events-none">
         <div className="flex items-center justify-between gap-1">
           <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/75 border border-cyan-500/50 text-[9.5px] backdrop-blur-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                followMode ? 'bg-red-500 animate-pulse' : 'bg-amber-400'
+              }`}
+            />
             <span className="font-black text-cyan-200">
-              {selectedHero.name} ({selectedHero.jobName})
+              {followMode ? `${selectedHero.name}追跡中` : '🗺️ 自由視点'}
             </span>
             <span className="text-slate-400 tabular-nums">
-              [{selectedHero.position.x},{selectedHero.position.y}]
+              [{Math.round(camWorldX)},{Math.round(camWorldY)}]
             </span>
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1">
-            {state.rallyActive && (
+            {isPanned && (
+              <button
+                type="button"
+                onClick={() => setFollowMode(true)}
+                className="px-2 py-0.5 rounded-full bg-cyan-500 text-slate-950 text-[9px] font-black shadow"
+              >
+                🎯 {selectedHero.name}を追跡
+              </button>
+            )}
+            {(state.rallyActive || state.rallySelecting) && (
               <button
                 type="button"
                 onClick={onCancelRally}
                 className="px-2 py-0.5 rounded-full bg-rose-600/95 border border-rose-300 text-white text-[9px] font-black shadow animate-pulse"
               >
-                ✖ 全員集合キャンセル
+                ✖ {state.rallySelecting ? '招集キャンセル' : '全員集合解除'}
               </button>
             )}
             {isSelectedCombat && (
@@ -841,29 +996,96 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
           </div>
         </div>
 
-        {state.globalAlert && (
-          <div
-            className={`px-2.5 py-1 rounded-xl text-[10px] font-bold text-center backdrop-blur-md border shadow-lg ${
-              state.globalAlert.tone === 'SOS'
-                ? 'bg-red-950/92 border-red-400 text-red-100'
-                : state.globalAlert.tone === 'OMEN'
-                ? 'bg-purple-950/92 border-purple-400 text-purple-100'
-                : state.globalAlert.tone === 'GOLD'
-                ? 'bg-amber-950/92 border-amber-400 text-amber-100'
-                : 'bg-cyan-950/92 border-cyan-400 text-cyan-100'
-            }`}
-          >
-            {state.globalAlert.text}
+        {state.rallySelecting ? (
+          <div className="px-2.5 py-1.5 rounded-xl text-[10px] font-black text-center backdrop-blur-md border-2 border-amber-300 bg-amber-950/95 text-amber-100 shadow-lg animate-pulse">
+            📣 全員集合先を選択：マップ上の任意の場所をタップ！（再押下で{selectedHero.name}の元へ即集合）
           </div>
+        ) : (
+          state.globalAlert && (
+            <div
+              className={`px-2.5 py-1 rounded-xl text-[10px] font-bold text-center backdrop-blur-md border shadow-lg ${
+                state.globalAlert.tone === 'SOS'
+                  ? 'bg-red-950/95 border-red-400 text-red-100'
+                  : state.globalAlert.tone === 'OMEN'
+                  ? 'bg-purple-950/95 border-purple-400 text-purple-100'
+                  : state.globalAlert.tone === 'GOLD'
+                  ? 'bg-amber-950/95 border-amber-400 text-amber-100'
+                  : 'bg-cyan-950/95 border-cyan-400 text-cyan-100'
+              }`}
+            >
+              {state.globalAlert.text}
+            </div>
+          )
         )}
       </div>
 
-      {/* === 派手なアイテム＆武装パワーアップ獲得演出バナー === */}
-      {state.itemGetBanner && (
+      {/* === 魔王コンパスHUD（羅針盤・星図・星占で一定期間表示され魔王の方角を指し示す！） === */}
+      {compassActive && (
+        <div className="absolute top-12 right-2 z-[48] pointer-events-none flex flex-col items-center p-1.5 rounded-2xl bg-slate-950/90 border-2 border-amber-400/85 shadow-[0_0_24px_rgba(250,204,21,0.5)] backdrop-blur-md">
+          <div className="relative w-14 h-14 rounded-full bg-gradient-to-b from-indigo-950 to-slate-950 border-2 border-amber-300/80 flex items-center justify-center">
+            <span className="absolute top-0.5 text-[7px] font-black text-amber-200">N</span>
+            <span className="absolute bottom-0.5 text-[7px] font-bold text-slate-400">S</span>
+            <span className="absolute left-1 text-[7px] font-bold text-slate-400">W</span>
+            <span className="absolute right-1 text-[7px] font-bold text-slate-400">E</span>
+            {/* 魔王の方角へリアルタイム回転する針！ */}
+            <div
+              className="w-10 h-10 flex items-center justify-center transition-transform duration-200"
+              style={{ transform: `rotate(${compassAngleDeg}deg)` }}
+            >
+              <svg viewBox="0 0 32 32" className="w-9 h-9">
+                <polygon points="16,2 20,16 16,13 12,16" fill="#f43f5e" stroke="#fef08a" strokeWidth="1" />
+                <polygon points="16,30 20,16 16,19 12,16" fill="#64748b" />
+                <circle cx="16" cy="16" r="2.8" fill="#fef08a" />
+              </svg>
+            </div>
+          </div>
+          <div className="text-[8.5px] font-black text-amber-300 mt-0.5 leading-none">
+            😈 {compassDirLabel}
+          </div>
+          <div className="text-[7.5px] font-bold text-cyan-200 tabular-nums leading-tight">
+            {compassDist <= 14 ? '目前!!' : compassDist <= 34 ? '接近中' : '遠方'} · {compassRemain}s
+          </div>
+        </div>
+      )}
+
+      {/* === 魔王の時間経過成長イベント・警告バナー（進化する魔王肖像付き！重要度最優先 z-70） === */}
+      {state.demonLordEventBanner && (
+        <div
+          key={state.demonLordEventBanner.id}
+          className="absolute bottom-2 inset-x-2.5 z-[70] rounded-2xl border-2 border-fuchsia-400 bg-gradient-to-r from-purple-950/95 via-rose-950/95 to-slate-950/95 p-2 shadow-[0_0_32px_rgba(192,38,211,0.75)] pointer-events-none flex items-center gap-2.5"
+        >
+          <div className="relative w-14 h-14 rounded-xl bg-black/70 border border-fuchsia-400/80 flex items-center justify-center shrink-0 overflow-hidden shadow-[0_0_16px_rgba(192,38,211,0.7)]">
+            <img
+              src={getDemonLordSpriteUrl(state.demonLordAwakening)}
+              alt="魔王進化形態"
+              className="w-14 h-14 object-contain animate-floatSlow"
+            />
+            <span className="absolute bottom-0 inset-x-0 bg-fuchsia-900/90 text-[7.5px] font-black text-amber-200 text-center leading-tight">
+              形態{['I', 'II', 'III', 'IV', 'V'][Math.min(4, Math.max(0, state.demonLordAwakening - 1))]}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-black text-fuchsia-200 truncate">
+                {state.demonLordEventBanner.title}
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black tabular-nums shrink-0">
+                魔王 +{state.demonLordEventBanner.powerGain}%
+              </span>
+            </div>
+            <p className="text-[9.5px] text-purple-100 mt-0.5 leading-snug">
+              {state.demonLordEventBanner.desc}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* === 派手なアイテム＆武装パワーアップ獲得演出バナー（遭遇カットインが無いとき優先表示 z-60） === */}
+      {state.itemGetBanner && !state.encounterBanner && (
         <div
           key={state.itemGetBanner.id}
           onClick={() => onSelectHero(state.itemGetBanner!.heroId)}
-          className={`absolute top-12 inset-x-3 z-40 rounded-2xl border-2 p-2.5 backdrop-blur-md shadow-[0_0_32px_rgba(245,158,11,0.65)] cursor-pointer transition animate-bounce ${
+          className={`absolute top-14 inset-x-3 z-[60] rounded-2xl border-2 p-2.5 backdrop-blur-md shadow-[0_0_32px_rgba(245,158,11,0.65)] cursor-pointer transition animate-bounce ${
             state.itemGetBanner.rarity === 'EPIC'
               ? 'bg-gradient-to-r from-amber-950/95 via-yellow-900/95 to-purple-950/95 border-yellow-300'
               : state.itemGetBanner.isEquip
@@ -900,12 +1122,12 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
         </div>
       )}
 
-      {/* === 敵遭遇の一大イベント・カットイン演出 === */}
+      {/* === 敵遭遇の一大イベント・カットイン演出（最前面 z-68） === */}
       {state.encounterBanner && (
         <div
           key={state.encounterBanner.id}
           onClick={() => onSelectHero(state.encounterBanner!.heroId)}
-          className={`absolute inset-x-2 top-1/2 -translate-y-1/2 z-40 rounded-2xl overflow-hidden border-2 cursor-pointer shadow-[0_0_36px_rgba(239,68,68,0.7)] ${
+          className={`absolute inset-x-2 top-1/2 -translate-y-1/2 z-[68] rounded-2xl overflow-hidden border-2 cursor-pointer shadow-[0_0_36px_rgba(239,68,68,0.7)] ${
             state.encounterBanner.enemyTier >= 4
               ? 'border-purple-400 bg-gradient-to-r from-purple-950/95 via-red-950/95 to-black/95'
               : 'border-red-500 bg-gradient-to-r from-red-950/95 via-black/95 to-red-950/95'
@@ -946,9 +1168,9 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
         </div>
       )}
 
-      {/* === 戦闘注視中のライブ戦闘ステージ（複数人共闘対応！） === */}
+      {/* === 戦闘注視中のライブ戦闘ステージ（複数人共闘対応 z-45） === */}
       {showCombatOverlay && activeEnemy && (
-        <div className="absolute inset-x-2 bottom-2 z-30 rounded-2xl overflow-hidden border-2 border-red-500/85 shadow-[0_0_30px_rgba(239,68,68,0.5)]">
+        <div className="absolute inset-x-2 bottom-2 z-[45] rounded-2xl overflow-hidden border-2 border-red-500/85 shadow-[0_0_30px_rgba(239,68,68,0.5)]">
           <div
             className="relative bg-cover bg-center p-2.5"
             style={{ backgroundImage: `url(${BG_ASSETS.combat})` }}

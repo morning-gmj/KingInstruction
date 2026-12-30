@@ -1,5 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
+    <!-- 3D Figurine Volumetric Lighting, Rim Highlight & Soft Ambient Depth -->
+    <filter id="vol3d_char" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.2" specularConstant="0.58" specularExponent="20" lighting-color="#fff4de" result="specRaw">
+        <fePointLight x="-40" y="-75" z="195"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#1c0f0a" flood-opacity="0.32" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="litFigurine"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4.2" flood-color="#09070d" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="char3d_ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#09060d" stop-opacity="0.62"/>
+      <stop offset="65%" stop-color="#09060d" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#09060d" stop-opacity="0"/>
+    </radialGradient>
+
     <radialGradient id="skin_summoner_attack" cx="58%" cy="42%" r="58%">
       <stop offset="0%" stop-color="#fff1e0"/>
       <stop offset="68%" stop-color="#fbd2ae"/>
@@ -32,7 +54,9 @@
       <stop offset="100%" stop-color="#64748b"/>
     </linearGradient>
   </defs>
-  <g transform="translate(8, 2) rotate(5 128 160)" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="128" cy="229" rx="50" ry="13" fill="url(#char3d_ground)"/>
+  <g filter="url(#vol3d_char)">
+    <g transform="translate(8, 2) rotate(5 128 160)" stroke-linecap="round" stroke-linejoin="round">
     <!-- Billowing RPG Cape -->
     <path d="M104 134 C72 140 44 166 42 198 C56 188 74 192 94 186 L120 172 Z" fill="url(#cape_summoner_attack)" stroke="#3f271e" stroke-width="3.6"/>
     <!-- Legs & Cuffed Boots -->
@@ -107,5 +131,6 @@
         <path d="M126 50 L138 14 L144 48 Z" fill="#fef08a" stroke="#3f271e" stroke-width="3"/>
         <circle cx="135" cy="48" r="5" fill="#38bdf8" stroke="#3f271e" stroke-width="2"/>
         
+  </g>
   </g>
 </svg>

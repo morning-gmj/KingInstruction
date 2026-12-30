@@ -83,7 +83,15 @@ export const MapOverlayModal: React.FC<MapOverlayModalProps> = ({
     for (const enemy of state.enemies) {
       if (enemy.hp <= 0) continue;
       if (!state.debugMode && !isPositionInAnyHeroSight(state, enemy.position)) continue;
-      ctx.fillStyle = enemy.tier >= 4 ? '#e879f9' : enemy.isStrong ? '#ef4444' : '#f97316';
+      ctx.fillStyle = enemy.isRareLoot
+        ? '#facc15'
+        : enemy.isCalamity
+        ? '#f43f5e'
+        : enemy.tier >= 4
+        ? '#e879f9'
+        : enemy.isStrong
+        ? '#ef4444'
+        : '#f97316';
       ctx.beginPath();
       ctx.arc(
         enemy.position.x * cellPx + cellPx / 2,
@@ -104,6 +112,21 @@ export const MapOverlayModal: React.FC<MapOverlayModalProps> = ({
       7,
       7
     );
+
+    // 2.5. 全員集合地点マーク
+    if (state.rallyActive && state.rallyTargetPos) {
+      ctx.beginPath();
+      ctx.arc(
+        state.rallyTargetPos.x * cellPx + cellPx / 2,
+        state.rallyTargetPos.y * cellPx + cellPx / 2,
+        6,
+        0,
+        Math.PI * 2
+      );
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
     // 3. 勇者たちの予定導線（未探索の霧を突き抜ける最短導線も表示！）
     for (const h of state.heroes) {
@@ -164,10 +187,10 @@ export const MapOverlayModal: React.FC<MapOverlayModalProps> = ({
           <div>
             <h2 className="text-sm font-black text-cyan-200 flex items-center gap-1.5">
               <span>🗺️</span>
-              <span>魔王城 大迷宮マップ (100×100)</span>
+              <span>魔王城 大迷宮マップ ({state.maze.width}×{state.maze.height})</span>
             </h2>
             <p className="text-[10px] text-slate-400">
-              発見した壁と通路が自動描画されます／タップで勇者を派遣
+              中央エントランスから360°探索／現在 魔王戦力 {Math.round(state.demonLordPower)}%
             </p>
           </div>
           <button
@@ -210,6 +233,13 @@ export const MapOverlayModal: React.FC<MapOverlayModalProps> = ({
             壁{state.maze.mappedWallsCount} / 床{state.maze.visitedCount}
           </span>
         </div>
+
+        {/* 全員集合先選択モード案内 */}
+        {state.rallySelecting && (
+          <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/25 border-2 border-amber-400 text-[10px] font-black text-amber-100 text-center animate-pulse">
+            📣 全員集合先を選択中：マップ上の任意の場所をタップして全員を招集！
+          </div>
+        )}
 
         {/* 羅針盤ヒント */}
         {state.compassHint && (

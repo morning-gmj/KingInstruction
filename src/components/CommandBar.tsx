@@ -188,11 +188,20 @@ export const CommandBar: React.FC<CommandBarProps> = ({
             <span>✖</span>
             <span>集合解除</span>
           </button>
+        ) : state.rallySelecting ? (
+          <button
+            type="button"
+            onClick={onRally}
+            className="flex-1 h-full rounded-xl border-2 border-amber-300 bg-amber-500/35 text-amber-100 font-black text-[10px] flex flex-col items-center justify-center leading-tight shadow-[0_0_12px_rgba(250,204,21,0.5)] active:scale-95 transition animate-pulse"
+          >
+            <span>📣 ここへ集合</span>
+            <span className="text-[8px] opacity-90">地図タップも可</span>
+          </button>
         ) : (
           <TrumpButton
             emoji="📣"
             label="招集"
-            subLabel="全員集合"
+            subLabel="任意地点へ"
             cooldown={state.skills.rallyCooldown}
             maxCooldown={state.skills.rallyMaxCooldown}
             accent="cyan"

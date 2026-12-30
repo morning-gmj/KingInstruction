@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BG_ASSETS, getEnemySpriteUrl } from '../game/assets';
+import { BG_ASSETS, getDemonLordSpriteUrl } from '../game/assets';
 import { GameState } from '../game/types';
 import { HeroSprite } from './HeroSprite';
 
@@ -136,7 +136,7 @@ export const BossIntroCutscene: React.FC<BossIntroCutsceneProps> = ({
             {/* 魔王の紫紅オーラ */}
             <div className="absolute inset-0 rounded-full bg-purple-600/35 blur-3xl animate-pulse" />
             <img
-              src={getEnemySpriteUrl('demon_lord')}
+              src={getDemonLordSpriteUrl(state.demonLordAwakening)}
               alt={boss?.bossName ?? '魔王ヴァルゴス'}
               className={`relative w-64 h-64 object-contain drop-shadow-[0_0_38px_rgba(192,38,211,0.95)] transition-transform duration-700 ${
                 stage === 1 ? 'scale-105 animate-floatSlow' : 'scale-110'
@@ -146,7 +146,7 @@ export const BossIntroCutscene: React.FC<BossIntroCutsceneProps> = ({
 
           <div className="mt-1">
             <div className="text-[11px] font-black tracking-[0.28em] text-rose-400 uppercase">
-              OVERLORD OF THE ABYSS
+              OVERLORD FORM {['I', 'II', 'III', 'IV', 'V'][Math.min(4, Math.max(0, state.demonLordAwakening - 1))]} · POWER {Math.round(state.demonLordPower)}%
             </div>
             <h2 className="text-2xl font-black text-white drop-shadow-[0_4px_14px_rgba(168,85,247,0.95)]">
               {boss?.bossName ?? '魔王ヴァルゴス'}

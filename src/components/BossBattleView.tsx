@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   BG_ASSETS,
-  getEnemySpriteUrl,
+  getDemonLordSpriteUrl,
   getItemSpriteUrl,
   resolveHeroActionPose,
 } from '../game/assets';
@@ -30,6 +30,8 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
   const bossHpPct = Math.max(0, Math.round((boss.bossHp / boss.bossMaxHp) * 100));
   const survivors = state.heroes.filter((h) => h.hp > 0);
   const discoverer = state.heroes.find((h) => h.id === boss.discoveredByHeroId);
+  const visualForm = Math.min(5, Math.max(1, state.demonLordAwakening + (boss.bossPhase - 1)));
+  const visualFormRoman = ['I', 'II', 'III', 'IV', 'V'][visualForm - 1];
 
   return (
     <div className="relative flex-1 flex flex-col overflow-hidden bg-dungeon-950">
@@ -83,17 +85,20 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
         </div>
       </div>
 
-      {/* 超カッコいい魔王ビジュアル＆HPバー */}
+      {/* 覚醒段階＆フェーズに応じて見た目が進化する魔王ビジュアル＆HPバー */}
       <div className="relative z-10 px-4 pt-2 pb-2 text-center shrink-0">
         <div className="relative inline-block">
           <div className="absolute inset-0 bg-purple-600/30 rounded-full blur-2xl animate-pulse" />
           <img
-            src={getEnemySpriteUrl('demon_lord')}
+            src={getDemonLordSpriteUrl(visualForm)}
             alt={boss.bossName}
-            className="relative w-40 h-40 object-contain mx-auto drop-shadow-[0_0_32px_rgba(192,38,211,0.95)] animate-floatSlow"
+            className="relative w-44 h-44 object-contain mx-auto drop-shadow-[0_0_32px_rgba(192,38,211,0.95)] animate-floatSlow transition-all duration-500"
           />
+          <span className="absolute top-1 -right-8 px-1.5 py-0.5 rounded bg-fuchsia-700 border border-fuchsia-300 text-white text-[9px] font-black shadow">
+            第{visualFormRoman}形態
+          </span>
           {boss.timedOut && (
-            <span className="absolute top-1 -right-8 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black shadow">
+            <span className="absolute top-7 -right-8 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black shadow">
               覚醒強化
             </span>
           )}

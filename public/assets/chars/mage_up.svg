@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <!-- 3D Figurine Volumetric Lighting, Rim Highlight & Soft Ambient Depth -->
+    <filter id="vol3d_char" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.2" specularConstant="0.58" specularExponent="20" lighting-color="#fff4de" result="specRaw">
+        <fePointLight x="-40" y="-75" z="195"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#1c0f0a" flood-opacity="0.32" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="litFigurine"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4.2" flood-color="#09070d" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="char3d_ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#09060d" stop-opacity="0.62"/>
+      <stop offset="65%" stop-color="#09060d" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#09060d" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="hr_mage_u" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
+    <linearGradient id="tu_mage_u" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c084fc"/><stop offset="40%" stop-color="#7e22ce"/><stop offset="100%" stop-color="#4c1d95"/></linearGradient>
+    <linearGradient id="cp_mage_u" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#581c87"/><stop offset="100%" stop-color="#2e1065"/></linearGradient>
+  </defs>
+  <ellipse cx="128" cy="229" rx="50" ry="13" fill="url(#char3d_ground)"/>
+  <g filter="url(#vol3d_char)">
+    <g stroke="#3f271e" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Back stepping boots -->
+    <path d="M96 184 L92 222 L118 224 L120 184 Z" fill="#581c87" stroke-width="3.6"/>
+    <path d="M136 184 L138 224 L164 222 L160 184 Z" fill="#581c87" stroke-width="3.6"/>
+    <!-- Arms walking away -->
+    <path d="M92 140 L74 166 L88 174 L102 154 Z" fill="url(#tu_mage_u)" stroke-width="3.4"/>
+    <path d="M164 140 L182 166 L168 174 L154 154 Z" fill="url(#tu_mage_u)" stroke-width="3.4"/>
+    <!-- Tunic back hem -->
+    <path d="M94 134 L162 134 L168 188 L88 188 Z" fill="url(#tu_mage_u)" stroke-width="3.6"/>
+    <!-- Full Billowing Cape across back! -->
+    <path d="M88 128 C76 154 66 186 70 206 C96 196 128 202 128 202 C128 202 160 196 186 206 C190 186 180 154 168 128 Z" fill="url(#cp_mage_u)" stroke-width="3.8"/>
+    <path d="M108 136 L100 194 M148 136 L156 194" stroke="#3f271e" stroke-width="2.2" opacity="0.35"/>
+    <path d="M74 198 Q128 190 182 198" fill="none" stroke="#facc15" stroke-width="3.6"/>
+    <!-- Back of ears & full Lush Back Hair -->
+    <ellipse cx="80" cy="100" rx="9" ry="11" fill="#fbd2ae" stroke-width="3.2"/>
+    <ellipse cx="176" cy="100" rx="9" ry="11" fill="#fbd2ae" stroke-width="3.2"/>
+    <path d="M76 96 C70 56 92 32 128 32 C164 32 186 56 180 96 C178 118 166 132 128 134 C90 132 78 118 76 96 Z" fill="url(#hr_mage_u)" stroke-width="3.8"/>
+    <path d="M92 58 Q128 42 164 58 Q138 52 118 54 Z" fill="#94a3b8" opacity="0.52" stroke="none"/>
+    <path d="M94 116 L104 134 M128 118 L128 136 M162 116 L152 134" stroke="#3f271e" stroke-width="2.6" opacity="0.5"/>
+    <path d="M52 68 Q128 52 204 68 Q128 84 52 68 Z" fill="#581c87" stroke="#3f271e" stroke-width="3.6"/><path d="M84 64 L124 14 L172 64 Z" fill="#6b21a8" stroke="#3f271e" stroke-width="3.6"/><rect x="116" y="48" width="24" height="12" rx="2" fill="#facc15" stroke="#3f271e" stroke-width="2.4"/>
+  </g>
+  </g>
+</svg>

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- 3D Volumetric Bevel, Specular Key Light & Ground Shadow -->
+    <filter id="vol3d_item" x="-22%" y="-22%" width="144%" height="144%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3.2" result="blurBump"/>
+      <feSpecularLighting in="blurBump" surfaceScale="6.5" specularConstant="0.95" specularExponent="22" lighting-color="#fff8e7" result="specRaw">
+        <fePointLight x="-35" y="-55" z="120"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feOffset in="SourceAlpha" dx="2.5" dy="3.5" result="innerOff"/>
+      <feGaussianBlur in="innerOff" stdDeviation="3" result="innerBlur"/>
+      <feComposite in="SourceAlpha" in2="innerBlur" operator="out" result="innerRimMask"/>
+      <feFlood flood-color="#090d1a" flood-opacity="0.48" result="innerShadeColor"/>
+      <feComposite in="innerShadeColor" in2="innerRimMask" operator="in" result="innerShade"/>
+      <feComposite in="SourceGraphic" in2="innerShade" operator="over" result="shaded"/>
+      <feBlend in="shaded" in2="specClip" mode="screen" result="lit3d"/>
+      <feDropShadow dx="0" dy="5" stdDeviation="3.5" flood-color="#020617" flood-opacity="0.72"/>
+    </filter>
+    <radialGradient id="item3d_shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#020617" stop-opacity="0.62"/>
+      <stop offset="60%" stop-color="#020617" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="item3d_aura" cx="44%" cy="38%" r="52%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#facc15" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+
+    <filter id="ig" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="gld" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef9c3"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="cyn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ecfeff"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <linearGradient id="crm" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fecaca"/><stop offset="50%" stop-color="#ef4444"/><stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="vlt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5d0fe"/><stop offset="50%" stop-color="#a855f7"/><stop offset="100%" stop-color="#4c1d95"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="112" rx="40" ry="11" fill="url(#item3d_shadow)"/>
+  <circle cx="64" cy="60" r="52" fill="url(#item3d_aura)"/>
+  <g filter="url(#vol3d_item)">
+    <g stroke="#3b2320" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+
+  <rect x="52" y="18" width="24" height="16" rx="4" fill="#d97706"/>
+  <path d="M48 34 L80 34 L94 74 C98 96 86 110 64 110 C42 110 30 96 34 74 Z" fill="url(#crm)"/>
+  <polygon points="66,48 52,74 64,74 58,98 78,68 66,68" fill="#fef08a" filter="url(#ig)" stroke-width="2"/>
+
+  </g>
+  </g>
+  <ellipse cx="47" cy="36" rx="14" ry="6" transform="rotate(-28 47 36)" fill="#ffffff" opacity="0.22" pointer-events="none"/>
+</svg>

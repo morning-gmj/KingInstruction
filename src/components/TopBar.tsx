@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
+import { getDemonLordSpriteUrl } from '../game/assets';
 import { tileIdx } from '../game/mapGenerator';
 import {
   GameState,
+  MAX_DUNGEON_LEVEL,
   SEEN_VISITED,
   TILE_FLOOR,
   TILE_HIDDEN_PASSAGE,
@@ -17,10 +19,10 @@ interface TopBarProps {
   onToggleDebug: () => void;
 }
 
-function formatRemainTime(elapsed: number, limit: number): string {
-  const remain = Math.max(0, Math.ceil(limit - elapsed));
-  const m = Math.floor(remain / 60);
-  const s = remain % 60;
+function formatElapsedTime(elapsed: number): string {
+  const total = Math.max(0, Math.floor(elapsed));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
@@ -35,17 +37,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const aliveCount = state.heroes.filter((h) => h.hp > 0).length;
   const totalCount = state.heroes.length;
-  const remainSec = Math.max(0, state.timeLimitSec - state.elapsedSec);
-  const isLate = state.stage === 'LATE' || remainSec <= 90;
-
-  const stageLabel =
-    state.phase === 'BOSS_BATTLE'
-      ? '決戦'
-      : state.stage === 'EARLY'
-      ? '序盤'
-      : state.stage === 'MID'
-      ? '中盤'
-      : '終盤';
+  const demonPower = Math.round(state.demonLordPower);
+  const isDemonDanger = demonPower >= 175;
+  const awakeRoman = ['I', 'II', 'III', 'IV', 'V'][Math.min(4, Math.max(0, state.demonLordAwakening - 1))];
+  const demonBarPct = Math.min(100, Math.max(8, Math.round(((demonPower - 100) / 200) * 100)));
 
   // 100×100 超ミニマップの軽量 Canvas 描画（44×44px）
   useEffect(() => {
@@ -104,52 +99,68 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="h-[7.5%] min-h-[48px] max-h-[56px] shrink-0 px-2 bg-dungeon-950/95 border-b border-cyan-500/30 flex items-center justify-between gap-1.5 z-20">
-      {/* 左：残り時間＆マッピング進捗＆生存数 */}
-      <div className="flex items-center gap-2">
+      {/* 左：経過時間＆魔王戦力メーター＆生存数 */}
+      <div className="flex items-center gap-1.5 min-w-0">
         <div
-          className={`flex flex-col leading-none px-2 py-1 rounded-lg border ${
-            isLate
-              ? 'border-red-500/70 bg-red-950/40 text-red-300 animate-pulse'
+          className={`flex flex-col leading-none px-1.5 py-1 rounded-lg border shrink-0 ${
+            isDemonDanger
+              ? 'border-purple-400/80 bg-purple-950/50 text-purple-200'
               : 'border-cyan-500/40 bg-cyan-950/30 text-cyan-200'
           }`}
         >
-          <span className="text-[8px] tracking-wider opacity-80 flex items-center gap-1">
-            <span className="text-amber-300 font-black">Lv.{state.dungeonLevel}</span>
-            <span>⏱{stageLabel}</span>
+          <span className="text-[7.5px] tracking-wider opacity-85 flex items-center gap-1">
+            <span className={state.mapPattern === 'HARD' ? 'text-rose-300 font-black' : 'text-emerald-300 font-black'}>
+              {state.mapPattern === 'HARD' ? 'H' : 'N'}·Lv.{state.dungeonLevel}/{MAX_DUNGEON_LEVEL}
+            </span>
+            <span>⏱</span>
           </span>
-          <span className="text-sm font-black tabular-nums">
-            {state.phase === 'BOSS_BATTLE'
-              ? 'BOSS'
-              : formatRemainTime(state.elapsedSec, state.timeLimitSec)}
+          <span className="text-xs font-black tabular-nums">
+            {state.phase === 'BOSS_BATTLE' ? 'BOSS' : formatElapsedTime(state.elapsedSec)}
           </span>
         </div>
 
-        <div className="flex flex-col text-[9.5px] leading-tight text-slate-300">
-          <div className="flex items-center gap-1.5">
-            <span title="発見した壁数">
-              🧱<strong className="tabular-nums text-cyan-200">{state.maze.mappedWallsCount}</strong>
-            </span>
-            <span className="text-amber-300 font-bold" title="パーティ総武装アイテム数">
-              ⚔️{state.heroes.reduce((a, h) => a + h.equips.length, 0)}
-            </span>
-            {state.ancientBlessingStacks > 0 && (
-              <span className="text-cyan-300 font-bold" title="隠し通路開通">
-                🚪{state.ancientBlessingStacks}
-              </span>
-            )}
+        {/* 魔王の強さ＆見た目進化メーター（時間経過でどんどん強化＆外見も進化！） */}
+        <div
+          className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-lg border min-w-[122px] ${
+            isDemonDanger
+              ? 'bg-red-950/55 border-rose-500/80 animate-pulse'
+              : 'bg-purple-950/45 border-purple-500/50'
+          }`}
+          title="時間が経つほど魔王が強大化し見た目も進化します！早く発見するほど有利！"
+        >
+          <div className="relative w-7 h-7 rounded-md bg-black/70 border border-purple-400/70 flex items-center justify-center shrink-0 overflow-hidden">
+            <img
+              src={getDemonLordSpriteUrl(state.demonLordAwakening)}
+              alt={`魔王形態${awakeRoman}`}
+              className="w-7 h-7 object-contain drop-shadow-[0_0_6px_rgba(192,38,211,0.9)]"
+            />
           </div>
-          <div className="flex items-center gap-1.5">
-            <span>
-              <span className={aliveCount < totalCount ? 'text-red-400' : 'text-emerald-400'}>
-                ❤️
+          <div className="flex flex-col justify-center flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 text-[8.5px] leading-none font-black">
+              <span className="text-purple-200">😈魔王{awakeRoman}</span>
+              <span className={isDemonDanger ? 'text-rose-300 tabular-nums' : 'text-amber-300 tabular-nums'}>
+                {demonPower}%
               </span>
-              <strong className="tabular-nums">
+            </div>
+            <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-purple-500/40">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  demonPower >= 220
+                    ? 'bg-gradient-to-r from-red-600 via-rose-500 to-amber-400'
+                    : 'bg-gradient-to-r from-purple-600 via-fuchsia-500 to-rose-400'
+                }`}
+                style={{ width: `${demonBarPct}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[8px] text-slate-300 leading-none mt-0.5 tabular-nums">
+              <span>
+                <span className={aliveCount < totalCount ? 'text-red-400' : 'text-emerald-400'}>❤️</span>
                 {aliveCount}/{totalCount}
-              </strong>
-            </span>
-            {state.rescueCount > 0 && (
-              <span className="text-amber-300 text-[9px]">救{state.rescueCount}</span>
-            )}
+              </span>
+              <span className="text-amber-300">
+                ⚔️{state.heroes.reduce((a, h) => a + h.equips.length, 0)}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -194,7 +205,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="w-[38px] h-[38px] rounded block"
           />
           <span className="absolute -bottom-1 -right-1 text-[7px] leading-none bg-cyan-500 text-slate-950 font-black px-1 rounded">
-            100²
+            {state.maze.width}²
           </span>
         </button>
       </div>
