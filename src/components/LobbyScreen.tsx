@@ -22,6 +22,7 @@ interface LobbyScreenProps {
   dungeonLevel: number;
   progression: ProgressionData;
   debugMode: boolean;
+  showDebugToggle?: boolean;
   bgmMuted: boolean;
   partyDraft: PartyMemberDraft[];
   onChangeMapPattern: (pattern: MapPattern) => void;
@@ -39,6 +40,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   dungeonLevel,
   progression,
   debugMode,
+  showDebugToggle = false,
   bgmMuted,
   partyDraft,
   onChangeMapPattern,
@@ -89,17 +91,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             {bgmMuted ? '🔇 BGM: OFF' : '🔊 BGM: ON'}
           </button>
 
-          <button
-            type="button"
-            onClick={onToggleDebug}
-            className={`px-2 py-1 rounded-md text-[10px] font-bold border transition ${
-              debugMode
-                ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                : 'bg-dungeon-850 border-slate-700 text-slate-400'
-            }`}
-          >
-            🔧 デバッグ可視化: {debugMode ? 'ON' : 'OFF'}
-          </button>
+          {showDebugToggle && (
+            <button
+              type="button"
+              onClick={onToggleDebug}
+              className={`px-2 py-1 rounded-md text-[10px] font-bold border transition ${
+                debugMode
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                  : 'bg-dungeon-850 border-slate-700 text-slate-400'
+              }`}
+            >
+              🔧 デバッグ可視化: {debugMode ? 'ON' : 'OFF'}
+            </button>
+          )}
         </div>
 
         {/* タイトルバナー */}

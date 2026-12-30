@@ -11,6 +11,7 @@ import { HeroSprite } from './HeroSprite';
 interface BossBattleViewProps {
   state: GameState;
   bgmMuted: boolean;
+  showDebugToggle?: boolean;
   onToggleMute: () => void;
   onToggleDebug: () => void;
 }
@@ -21,6 +22,7 @@ interface BossBattleViewProps {
 export const BossBattleView: React.FC<BossBattleViewProps> = ({
   state,
   bgmMuted,
+  showDebugToggle = false,
   onToggleMute,
   onToggleDebug,
 }) => {
@@ -76,13 +78,15 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
           >
             {bgmMuted ? '🔇' : '🔊'}
           </button>
-          <button
-            type="button"
-            onClick={onToggleDebug}
-            className="text-[9px] px-1.5 py-0.5 rounded bg-dungeon-800 border border-slate-700 text-slate-300"
-          >
-            DBG:{state.debugMode ? 'ON' : 'OFF'}
-          </button>
+          {showDebugToggle && (
+            <button
+              type="button"
+              onClick={onToggleDebug}
+              className="text-[9px] px-1.5 py-0.5 rounded bg-dungeon-800 border border-slate-700 text-slate-300"
+            >
+              DBG:{state.debugMode ? 'ON' : 'OFF'}
+            </button>
+          )}
         </div>
       </div>
 

@@ -54,6 +54,14 @@ import {
 } from './game/types';
 
 export const App: React.FC = () => {
+  const [debugUnlocked] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('debug') === '1' || params.get('debug') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [partyDraft, setPartyDraft] = useState<Array<PartyMemberDraft | null>>(() =>
     generateRandomPartyDraft(true)
   );
@@ -304,6 +312,7 @@ export const App: React.FC = () => {
   };
 
   const handleToggleDebug = () => {
+    if (!debugUnlocked) return;
     setGameState((prev) => ({ ...prev, debugMode: !prev.debugMode }));
   };
 
@@ -640,6 +649,7 @@ export const App: React.FC = () => {
             dungeonLevel={selectedDungeonLevel}
             progression={progression}
             debugMode={gameState.debugMode}
+            showDebugToggle={debugUnlocked}
             bgmMuted={bgmMuted}
             partyDraft={fillAnyVacantSlots(partyDraft)}
             onChangeMapPattern={handleChangeMapPattern}
@@ -691,6 +701,7 @@ export const App: React.FC = () => {
           <TopBar
             state={gameState}
             bgmMuted={bgmMuted}
+            showDebugToggle={debugUnlocked}
             onToggleMute={handleToggleMute}
             onOpenMap={() => setGameState((prev) => ({ ...prev, mapOverlayOpen: true }))}
             onToggleDebug={handleToggleDebug}
@@ -741,6 +752,7 @@ export const App: React.FC = () => {
         <BossBattleView
           state={gameState}
           bgmMuted={bgmMuted}
+          showDebugToggle={debugUnlocked}
           onToggleMute={handleToggleMute}
           onToggleDebug={handleToggleDebug}
         />

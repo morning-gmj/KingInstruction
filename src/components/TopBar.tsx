@@ -15,6 +15,7 @@ import {
 interface TopBarProps {
   state: GameState;
   bgmMuted: boolean;
+  showDebugToggle?: boolean;
   onToggleMute: () => void;
   onOpenMap: () => void;
   onToggleDebug: () => void;
@@ -30,6 +31,7 @@ function formatElapsedTime(elapsed: number): string {
 export const TopBar: React.FC<TopBarProps> = ({
   state,
   bgmMuted,
+  showDebugToggle = false,
   onToggleMute,
   onOpenMap,
   onToggleDebug,
@@ -183,17 +185,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           {bgmMuted ? '🔇' : '🔊'}
         </button>
 
-        <button
-          type="button"
-          onClick={onToggleDebug}
-          className={`px-1.5 py-1 rounded text-[8.5px] font-bold border transition ${
-            state.debugMode
-              ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.45)]'
-              : 'bg-dungeon-800/80 border-slate-700 text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          DBG:{state.debugMode ? 'ON' : 'OFF'}
-        </button>
+        {showDebugToggle && (
+          <button
+            type="button"
+            onClick={onToggleDebug}
+            className={`px-1.5 py-1 rounded text-[8.5px] font-bold border transition ${
+              state.debugMode
+                ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.45)]'
+                : 'bg-dungeon-800/80 border-slate-700 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            DBG:{state.debugMode ? 'ON' : 'OFF'}
+          </button>
+        )}
 
         <button
           type="button"
