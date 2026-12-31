@@ -120,6 +120,7 @@ const TIER0_WEAK_ENEMIES: EnemyTemplate[] = [
   { name: 'いたずらインプ', emoji: '👿', spriteId: 'imp', hp: 50, atk: 13, def: 3, isStrong: false },
   { name: 'ゴブリン見習い術師', emoji: '🧙', spriteId: 'goblin_mage', hp: 46, atk: 13, def: 2, isStrong: false },
   { name: '王冠ぷちスライム', emoji: '👑', spriteId: 'slime_king_jr', hp: 58, atk: 11, def: 4, isStrong: false },
+  { name: '氷晶スライム', emoji: '❄️', spriteId: 'frost_slime', hp: 54, atk: 12, def: 4, isStrong: false },
 ];
 
 const TIER1_ENEMIES: EnemyTemplate[] = [
@@ -132,6 +133,8 @@ const TIER1_ENEMIES: EnemyTemplate[] = [
   { name: 'ヴェノムアラクネ', emoji: '🕷️', spriteId: 'spider', hp: 88, atk: 18, def: 4, isStrong: false },
   { name: '烈風ハーピー', emoji: '🦅', spriteId: 'harpy', hp: 84, atk: 20, def: 4, isStrong: false },
   { name: 'リザードマン重槍兵', emoji: '🦎', spriteId: 'lizardman', hp: 98, atk: 19, def: 6, isStrong: false },
+  { name: 'スケルトンアーチャー', emoji: '🏹', spriteId: 'bone_archer', hp: 82, atk: 21, def: 3, isStrong: false },
+  { name: 'デススコーピオン', emoji: '🦂', spriteId: 'sand_scorpion', hp: 96, atk: 20, def: 6, isStrong: false },
 ];
 
 const TIER2_ENEMIES: EnemyTemplate[] = [
@@ -146,6 +149,8 @@ const TIER2_ENEMIES: EnemyTemplate[] = [
   { name: '暴風ワイバーン', emoji: '🐲', spriteId: 'wyvern', hp: 144, atk: 26, def: 7, isStrong: false },
   { name: '石化バジリスク', emoji: '🦎', spriteId: 'basilisk', hp: 138, atk: 25, def: 8, isStrong: false },
   { name: '呪木のトレント', emoji: '🌳', spriteId: 'treant', hp: 168, atk: 22, def: 10, isStrong: false },
+  { name: 'マグマサラマンダー', emoji: '🔥', spriteId: 'magma_salamander', hp: 146, atk: 27, def: 7, isStrong: false },
+  { name: 'クロックワークナイト', emoji: '⚙️', spriteId: 'clockwork_knight', hp: 158, atk: 25, def: 11, isStrong: false },
 ];
 
 const TIER3_ENEMIES: EnemyTemplate[] = [
@@ -161,6 +166,8 @@ const TIER3_ENEMIES: EnemyTemplate[] = [
   { name: '首なし騎士デュラハン', emoji: '🐴', spriteId: 'dullahan', hp: 224, atk: 35, def: 11, isStrong: true },
   { name: '嘆きのバンシー', emoji: '👻', spriteId: 'banshee', hp: 186, atk: 34, def: 7, isStrong: true },
   { name: '紅蓮のイフリート', emoji: '🔥', spriteId: 'ifrit', hp: 216, atk: 37, def: 9, isStrong: true },
+  { name: 'クリスタルゴーレム', emoji: '💎', spriteId: 'crystal_golem', hp: 238, atk: 33, def: 13, isStrong: true },
+  { name: 'ストームグリフォン', emoji: '⚡', spriteId: 'storm_griffin', hp: 204, atk: 36, def: 9, isStrong: true },
 ];
 
 const TIER4_GUARD_ENEMIES: EnemyTemplate[] = [
@@ -174,6 +181,7 @@ const TIER4_GUARD_ENEMIES: EnemyTemplate[] = [
   { name: '古神タイタン・コロッサス', emoji: '🗿', spriteId: 'titan', hp: 340, atk: 42, def: 15, isStrong: true },
   { name: '深海竜リヴァイアサン', emoji: '🌊', spriteId: 'leviathan', hp: 312, atk: 43, def: 13, isStrong: true },
   { name: '堕落戦乙女ヴァルキリー', emoji: '⚔️', spriteId: 'valkyrie_dark', hp: 288, atk: 45, def: 12, isStrong: true },
+  { name: 'ネクロボーン・ドラゴン', emoji: '🐉', spriteId: 'necro_dragon', hp: 326, atk: 44, def: 14, isStrong: true },
 ];
 
 /** レアお宝モンスター（逃げやすいが撃破で大量EXP＆伝説装備確定！） */
@@ -182,6 +190,7 @@ const RARE_LOOT_ENEMIES: EnemyTemplate[] = [
   { name: '黄金の王家ミミック', emoji: '👑', spriteId: 'golden_mimic', hp: 185, atk: 24, def: 12, isStrong: true },
   { name: '秘宝のクリスタル妖精', emoji: '💎', spriteId: 'crystal_fairy', hp: 110, atk: 16, def: 14, isStrong: false },
   { name: '虹色のカーバンクル', emoji: '🌈', spriteId: 'rainbow_carbuncle', hp: 125, atk: 18, def: 18, isStrong: false },
+  { name: '星屑の秘宝ミミック', emoji: '🌠', spriteId: 'starlight_mimic', hp: 195, atk: 26, def: 14, isStrong: true },
 ];
 
 /** 災厄級の超強敵（魔王に匹敵する危険度！見たら逃走推奨だが撃破で伝説装備確定！） */
@@ -190,6 +199,7 @@ const TIER5_CALAMITY_ENEMIES: EnemyTemplate[] = [
   { name: '冥界皇帝ハデス', emoji: '💀', spriteId: 'death_emperor', hp: 430, atk: 56, def: 15, isStrong: true },
   { name: '破滅の魔神機カイザー', emoji: '🔥', spriteId: 'chaos_golem', hp: 490, atk: 52, def: 20, isStrong: true },
   { name: '虚無の覇神ヴォイドロード', emoji: '👁️', spriteId: 'void_monarch', hp: 510, atk: 58, def: 18, isStrong: true },
+  { name: '星喰らいの災厄獣', emoji: '☄️', spriteId: 'star_eater', hp: 530, atk: 60, def: 19, isStrong: true },
 ];
 
 export function getEnemyLevelScales(
@@ -870,7 +880,9 @@ export function findPathKnownMazeBFS(
   maze: MazeData,
   from: GridPos,
   to: GridPos,
-  maxNodes = 4200
+  maxNodes = 4200,
+  dangerZones: GridPos[] = [],
+  dangerRadius = 3
 ): GridPos[] {
   if (from.x === to.x && from.y === to.y) return [];
   const size = maze.width;
@@ -918,6 +930,22 @@ export function findPathKnownMazeBFS(
       // 既知の壁だけは通らない。未発見(seen === 0)の霧は壁があっても突き抜ける最短導線を引く！
       const isKnownWall = maze.seen[nIdx] > 0 && !isWalkableTile(maze.tiles[nIdx]);
       if (isKnownWall) continue;
+
+      // 強敵迂回ゾーン指定時：目的地自体が強敵付近でない限り、強敵の周囲を避ける別ルートを探索！
+      if (dangerZones.length > 0) {
+        let blockedByDanger = false;
+        for (const dz of dangerZones) {
+          const dGoal = Math.abs(dz.x - to.x) + Math.abs(dz.y - to.y);
+          if (dGoal <= dangerRadius) continue;
+          const dNext = Math.abs(dz.x - nx) + Math.abs(dz.y - ny);
+          const dCurr = Math.abs(dz.x - cx) + Math.abs(dz.y - cy);
+          if (dNext <= dangerRadius && dNext <= dCurr) {
+            blockedByDanger = true;
+            break;
+          }
+        }
+        if (blockedByDanger) continue;
+      }
 
       visited[nIdx] = 1;
       parent[nIdx] = curr;
@@ -1020,13 +1048,24 @@ export function findNearestUnvisitedPath(
   from: GridPos,
   avoidPositions: GridPos[],
   preferredDir: { dx: number; dy: number } | null = null,
-  maxNodes = 4800
+  maxNodes = 4800,
+  dangerZones: GridPos[] = [],
+  dangerRadius = 4
 ): GridPos[] {
   const size = maze.width;
   const total = size * size;
   const visited = new Uint8Array(total);
   const parent = new Int32Array(total).fill(-1);
   const queue = new Int32Array(maxNodes + 16);
+
+  const minDangerDistAt = (x: number, y: number): number => {
+    let minD = 999;
+    for (const dz of dangerZones) {
+      const d = Math.abs(dz.x - x) + Math.abs(dz.y - y);
+      if (d < minD) minD = d;
+    }
+    return minD;
+  };
 
   const startIdx = tileIdx(from.x, from.y, size);
   visited[startIdx] = 1;
@@ -1056,8 +1095,13 @@ export function findNearestUnvisitedPath(
     const curr = queue[head++];
     const cx = curr % size;
     const cy = (curr / size) | 0;
+    const currDangerDist = dangerZones.length > 0 ? minDangerDistAt(cx, cy) : 999;
 
-    if (curr !== startIdx && maze.seen[curr] !== SEEN_VISITED) {
+    if (
+      curr !== startIdx &&
+      maze.seen[curr] !== SEEN_VISITED &&
+      currDangerDist > dangerRadius
+    ) {
       // 「未知（霧=SEEN_NONE）の領域に接しているフロンティアマス」に強烈なボーナス！
       let unseenAdj = 0;
       for (const [dx, dy] of dirs) {
@@ -1078,8 +1122,10 @@ export function findNearestUnvisitedPath(
         ? ((cx - from.x) * preferredDir.dx + (cy - from.y) * preferredDir.dy) * 0.75
         : 0;
       const frontierBonus = (isDeepUnknown ? 28 : 0) + unseenAdj * 14;
+      const safeBonus = dangerZones.length > 0 ? Math.min(currDangerDist, 14) * 1.4 : 0;
       const score =
         frontierBonus +
+        safeBonus +
         Math.min(minAllyDist, 24) * 2.2 -
         stepDist * 0.95 +
         dirBonus +
@@ -1088,7 +1134,7 @@ export function findNearestUnvisitedPath(
         bestScore = score;
         bestTarget = curr;
       }
-      if (bestTarget !== -1 && (isDeepUnknown || unseenAdj > 0) && head > 160) break;
+      if (bestTarget !== -1 && (isDeepUnknown || unseenAdj > 0) && head > 200) break;
     }
 
     for (const [dx, dy] of dirs) {
@@ -1098,6 +1144,14 @@ export function findNearestUnvisitedPath(
       const nIdx = tileIdx(nx, ny, size);
       if (visited[nIdx]) continue;
       if (!isWalkableTile(maze.tiles[nIdx])) continue;
+
+      // 強敵の周囲(dangerRadius以内)には踏み込まない！すでに範囲内にいる場合は距離が離れる方向のみ許可
+      if (dangerZones.length > 0) {
+        const nextDangerDist = minDangerDistAt(nx, ny);
+        if (nextDangerDist <= dangerRadius && nextDangerDist <= currDangerDist) {
+          continue;
+        }
+      }
 
       visited[nIdx] = 1;
       parent[nIdx] = curr;

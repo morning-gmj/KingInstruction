@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <filter id="vol3d_char" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.2" specularConstant="0.58" specularExponent="20" lighting-color="#fff4de" result="specRaw">
+        <fePointLight x="-40" y="-75" z="195"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#1c0f0a" flood-opacity="0.32" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="litFigurine"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4.2" flood-color="#09070d" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="char3d_ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#09060d" stop-opacity="0.62"/>
+      <stop offset="65%" stop-color="#09060d" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#09060d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient>
+  </defs>
+  <ellipse cx="128" cy="226" rx="58" ry="14" fill="url(#char3d_ground)"/>
+  <g filter="url(#vol3d_char)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M84 122 C24 62 12 96 28 158 L86 152 Z M172 122 C232 62 244 96 228 158 L170 152 Z" fill="#38bdf8" stroke="#1e3a8a" stroke-width="4.5"/>
+      <path d="M86 132 L170 132 L180 214 L76 214 Z" fill="url(#eg)" stroke="#1e3a8a" stroke-width="5"/>
+      <circle cx="128" cy="96" r="46" fill="#f8fafc" stroke="#1e3a8a" stroke-width="5"/>
+      <polygon points="116,106 140,106 128,132" fill="#facc15" stroke="#854d0e" stroke-width="3.5"/>
+      <circle cx="108" cy="92" r="8" fill="#facc15"/><circle cx="148" cy="92" r="8" fill="#facc15"/>
+      <circle cx="108" cy="92" r="3.5" fill="#0f172a"/><circle cx="148" cy="92" r="3.5" fill="#0f172a"/>
+  </g>
+</svg>

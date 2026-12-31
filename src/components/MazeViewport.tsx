@@ -23,6 +23,7 @@ import {
   TILE_SUSPICIOUS_WALL,
   TILE_WALL,
 } from '../game/types';
+import { AttackVfxBurst } from './AttackVfx';
 import { HeroSprite } from './HeroSprite';
 
 interface MazeViewportProps {
@@ -89,11 +90,16 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
   const selectedHero =
     state.heroes.find((h) => h.id === state.selectedHeroId) ?? state.heroes[0];
 
-  // マップ上・下画面どちらからでもキャラをタップしたら追跡モードへ復帰！
+  // キャラクターを明示的にタップしたとき（followSignal増加時）だけ追跡モードへ復帰！
+  // キャラクターがいない空きマップをタップしてもカメラは動かさない！
+  const prevFollowSignalRef = useRef(followSignal);
   useEffect(() => {
     setHideCombatModal(false);
-    setFollowMode(true);
-  }, [state.selectedHeroId, followSignal]);
+    if (followSignal !== prevFollowSignalRef.current) {
+      prevFollowSignalRef.current = followSignal;
+      setFollowMode(true);
+    }
+  }, [followSignal]);
 
   // ビューポート寸法監視
   useEffect(() => {
@@ -111,7 +117,7 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // カメラ中心ワールド座標：followMode=true時は選択勇者を追跡、スワイプ後(false)は固定位置を維持！
+  // カメラ中心ワールド座標：魔王襲撃中は魔王＆標的の中間へ自動フォーカス、通常時はfollowModeに従う！
   const heroWorldX = selectedHero.moveTarget
     ? selectedHero.position.x +
       (selectedHero.moveTarget.x - selectedHero.position.x) * selectedHero.moveProgress
@@ -120,13 +126,23 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
     ? selectedHero.position.y +
       (selectedHero.moveTarget.y - selectedHero.position.y) * selectedHero.moveProgress
     : selectedHero.position.y;
-  const camWorldX = followMode
-    ? heroWorldX
-    : Math.max(0, Math.min(state.maze.width - 1, freeCam.x));
-  const camWorldY = followMode
-    ? heroWorldY
-    : Math.max(0, Math.min(state.maze.height - 1, freeCam.y));
-  const isPanned = !followMode;
+  const assault = state.demonLordAssault?.active ? state.demonLordAssault : null;
+  const assaultTargetHero = assault
+    ? state.heroes.find((h) => h.id === assault.targetHeroId && h.hp > 0) ?? selectedHero
+    : null;
+  const camWorldX =
+    assault && assaultTargetHero
+      ? (assault.position.x + assaultTargetHero.position.x) / 2
+      : followMode
+      ? heroWorldX
+      : Math.max(0, Math.min(state.maze.width - 1, freeCam.x));
+  const camWorldY =
+    assault && assaultTargetHero
+      ? (assault.position.y + assaultTargetHero.position.y) / 2
+      : followMode
+      ? heroWorldY
+      : Math.max(0, Math.min(state.maze.height - 1, freeCam.y));
+  const isPanned = !followMode && !assault;
 
   const worldToScreen = (wx: number, wy: number) => ({
     sx: viewSize.w / 2 + (wx - camWorldX) * TILE_PX,
@@ -529,7 +545,9 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
     <section
       ref={wrapRef}
       className={`relative flex-1 min-h-0 mx-1.5 my-1 rounded-2xl overflow-hidden border transition-all ${
-        selectedHero.isSos
+        assault
+          ? 'border-rose-500 shadow-[0_0_32px_rgba(244,63,94,0.85)] animate-shake'
+          : selectedHero.isSos
           ? 'border-red-500 animate-sosFlash'
           : selectedHero.omenLevel === 2
           ? 'border-purple-500 shadow-[0_0_24px_rgba(168,85,247,0.5)]'
@@ -913,6 +931,95 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
         })}
       </div>
 
+      {/* === マップ上の武器・魔法攻撃エフェクトレイヤー（炎・剣・弓・雷・氷・聖光・闇） === */}
+      {state.attackEffects.length > 0 && (
+        <div className="absolute inset-0 pointer-events-none z-[42] overflow-hidden">
+          {state.attackEffects.map((fx) => {
+            const fromS = worldToScreen(fx.fromPos.x, fx.fromPos.y);
+            const toS = worldToScreen(fx.toPos.x, fx.toPos.y);
+            if (
+              toS.sx < -60 ||
+              toS.sx > viewSize.w + 60 ||
+              toS.sy < -60 ||
+              toS.sy > viewSize.h + 60
+            ) {
+              return null;
+            }
+            const angleDeg =
+              (Math.atan2(toS.sy - fromS.sy, toS.sx - fromS.sx) * 180) / Math.PI;
+            return (
+              <div
+                key={fx.id}
+                style={{
+                  left: `${toS.sx}px`,
+                  top: `${toS.sy}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className="absolute"
+              >
+                <AttackVfxBurst
+                  kind={fx.kind}
+                  size={68}
+                  damage={fx.damage}
+                  isCrit={fx.isCrit}
+                  angleDeg={angleDeg}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* === 魔王【完全臨界】マップ降臨襲撃ビジュアル（時間切れ演出！） === */}
+      {assault && assaultTargetHero && (() => {
+        const dlScreen = worldToScreen(assault.position.x, assault.position.y);
+        const heroScreen = worldToScreen(assaultTargetHero.position.x, assaultTargetHero.position.y);
+        return (
+          <>
+            <div
+              className="absolute inset-0 pointer-events-none z-[39] animate-pulse"
+              style={{
+                background:
+                  'radial-gradient(circle at center, rgba(192,38,211,0.12) 25%, rgba(127,29,29,0.55) 85%, rgba(9,9,18,0.82) 100%)',
+              }}
+            />
+            <svg className="absolute inset-0 w-full h-full pointer-events-none z-[40]">
+              <line
+                x1={dlScreen.sx}
+                y1={dlScreen.sy}
+                x2={heroScreen.sx}
+                y2={heroScreen.sy}
+                stroke="#f43f5e"
+                strokeWidth="4"
+                strokeDasharray="10 6"
+                opacity="0.85"
+              />
+            </svg>
+            <div
+              style={{
+                left: `${dlScreen.sx}px`,
+                top: `${dlScreen.sy}px`,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className="absolute pointer-events-none z-[44] flex flex-col items-center"
+            >
+              <span className="mb-1 px-2 py-0.5 rounded-full bg-red-600/95 border border-rose-200 text-white text-[9.5px] font-black tracking-wider shadow-[0_0_16px_rgba(244,63,94,0.95)] whitespace-nowrap animate-bounce">
+                👁️ 魔王降臨・直接襲撃!! (TIME UP)
+              </span>
+              <div className="relative flex items-center justify-center">
+                <div className="absolute w-32 h-32 rounded-full bg-fuchsia-600/40 blur-xl animate-ping" />
+                <div className="absolute w-28 h-28 rounded-full border-2 border-rose-400/80 animate-pulse" />
+                <img
+                  src={getDemonLordSpriteUrl(5)}
+                  alt="完全臨界・魔王ヴァルゴス"
+                  className="relative w-28 h-28 object-contain drop-shadow-[0_0_26px_rgba(244,63,94,0.95)] animate-shake"
+                />
+              </div>
+            </div>
+          </>
+        );
+      })()}
+
       {/* === 画面外の仲間方向インジケーター（100×100でも全員の位置とSOSを見逃さない！） === */}
       <div className="absolute inset-0 pointer-events-none z-25">
         {offscreenHeroes.map(({ hero, edgeX, edgeY, dist }) => (
@@ -1048,9 +1155,17 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
         )}
       </div>
 
-      {/* === 魔王コンパスHUD（羅針盤・星図・星占で一定期間表示され魔王の方角を指し示す！） === */}
+      {/* === 魔王コンパスHUD（メッセージやバナーと絶対に重ならない専用位置＆最前面 z-85！） === */}
       {compassActive && (
-        <div className="absolute top-12 right-2 z-[48] pointer-events-none flex flex-col items-center p-1.5 rounded-2xl bg-slate-950/90 border-2 border-amber-400/85 shadow-[0_0_24px_rgba(250,204,21,0.5)] backdrop-blur-md">
+        <div
+          className={`absolute right-2.5 z-[85] pointer-events-none flex flex-col items-center p-1.5 rounded-2xl bg-slate-950/92 border-2 border-amber-400/90 shadow-[0_0_24px_rgba(250,204,21,0.55)] backdrop-blur-md transition-all duration-200 ${
+            showCombatOverlay
+              ? 'bottom-[156px]'
+              : state.demonLordEventBanner
+              ? 'bottom-[84px]'
+              : 'bottom-2.5'
+          }`}
+        >
           <div className="relative w-14 h-14 rounded-full bg-gradient-to-b from-indigo-950 to-slate-950 border-2 border-amber-300/80 flex items-center justify-center">
             <span className="absolute top-0.5 text-[7px] font-black text-amber-200">N</span>
             <span className="absolute bottom-0.5 text-[7px] font-bold text-slate-400">S</span>
@@ -1221,7 +1336,7 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                       fighter.lastCombatVisual.actor === 'ENEMY';
                     const fHpPct = Math.max(0, Math.round((fighter.hp / fighter.maxHp) * 100));
                     return (
-                      <div key={fighter.id} className="flex flex-col items-center">
+                      <div key={fighter.id} className="relative flex flex-col items-center">
                         <HeroSprite
                           jobId={fighter.jobId}
                           pose={resolveHeroActionPose(fighter, true, state.elapsedSec)}
@@ -1235,6 +1350,19 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                             isHit ? 'animate-hitFlash' : 'animate-floatSlow'
                           }`}
                         />
+                        {isHit && fighter.lastCombatVisual && (
+                          <div
+                            key={`${fighter.id}-${fighter.lastCombatVisual.at}`}
+                            className="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
+                          >
+                            <AttackVfxBurst
+                              kind={fighter.lastCombatVisual.vfxKind ?? 'STRIKE'}
+                              size={74}
+                              damage={fighter.lastCombatVisual.amount}
+                              angleDeg={180}
+                            />
+                          </div>
+                        )}
                         <span className="text-[8.5px] font-black text-cyan-200 bg-black/75 px-1.5 rounded-full">
                           {fighter.name}
                         </span>
@@ -1266,24 +1394,43 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                 </span>
               </div>
 
-              {/* 敵モンスター側（専用グラフィック！） */}
+              {/* 敵モンスター側（専用グラフィック＋武器・魔法ごとの被弾エフェクト！） */}
               <div className="flex flex-col items-center w-[42%]">
                 <div className="relative">
-                  <img
-                    src={getEnemySpriteUrl(activeEnemy.spriteId)}
-                    alt={activeEnemy.name}
-                    className={`w-20 h-20 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)] ${
-                      combatFighters.some(
-                        (f) =>
-                          f.lastCombatVisual &&
-                          state.elapsedSec - f.lastCombatVisual.at < 0.6 &&
-                          (f.lastCombatVisual.actor === 'HERO' ||
-                            f.lastCombatVisual.actor === 'SKILL')
-                      )
-                        ? 'animate-hitFlash'
-                        : 'animate-floatSlow'
-                    }`}
-                  />
+                  {(() => {
+                    const recentHitFighter = combatFighters.find(
+                      (f) =>
+                        f.lastCombatVisual &&
+                        state.elapsedSec - f.lastCombatVisual.at < 0.65 &&
+                        (f.lastCombatVisual.actor === 'HERO' ||
+                          f.lastCombatVisual.actor === 'SKILL') &&
+                        f.lastCombatVisual.amount > 0
+                    );
+                    return (
+                      <>
+                        <img
+                          src={getEnemySpriteUrl(activeEnemy.spriteId)}
+                          alt={activeEnemy.name}
+                          className={`w-20 h-20 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)] ${
+                            recentHitFighter ? 'animate-hitFlash' : 'animate-floatSlow'
+                          }`}
+                        />
+                        {recentHitFighter && recentHitFighter.lastCombatVisual && (
+                          <div
+                            key={`${recentHitFighter.id}-${recentHitFighter.lastCombatVisual.at}`}
+                            className="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
+                          >
+                            <AttackVfxBurst
+                              kind={recentHitFighter.lastCombatVisual.vfxKind ?? 'SLASH'}
+                              size={92}
+                              damage={recentHitFighter.lastCombatVisual.amount}
+                              isCrit={recentHitFighter.lastCombatVisual.actor === 'SKILL'}
+                            />
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                   {activeEnemy.tier >= 3 && (
                     <span className="absolute -top-1 -right-2 px-1.5 py-0.5 rounded bg-purple-700 border border-purple-300 text-white text-[8px] font-black shadow">
                       {activeEnemy.tier >= 4 ? '親衛隊' : '強敵'}

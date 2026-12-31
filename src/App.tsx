@@ -316,6 +316,15 @@ export const App: React.FC = () => {
     setGameState((prev) => ({ ...prev, debugMode: !prev.debugMode }));
   };
 
+  const handleDebugTriggerOverdrive = () => {
+    if (!debugUnlocked) return;
+    setGameState((prev) => ({
+      ...prev,
+      demonLordPower: 992,
+      demonLordAwakening: 5,
+    }));
+  };
+
   const handleChangeDungeonLevel = (lv: number) => {
     const clamped = Math.max(1, Math.min(MAX_DUNGEON_LEVEL, lv));
     setSelectedLevelByMode((prev) => ({
@@ -705,6 +714,7 @@ export const App: React.FC = () => {
             onToggleMute={handleToggleMute}
             onOpenMap={() => setGameState((prev) => ({ ...prev, mapOverlayOpen: true }))}
             onToggleDebug={handleToggleDebug}
+            onDebugTriggerOverdrive={handleDebugTriggerOverdrive}
           />
           <MazeViewport
             state={gameState}

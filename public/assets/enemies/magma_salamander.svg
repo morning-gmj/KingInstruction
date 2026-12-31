@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <filter id="vol3d_char" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.2" specularConstant="0.58" specularExponent="20" lighting-color="#fff4de" result="specRaw">
+        <fePointLight x="-40" y="-75" z="195"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#1c0f0a" flood-opacity="0.32" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="litFigurine"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4.2" flood-color="#09070d" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="char3d_ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#09060d" stop-opacity="0.62"/>
+      <stop offset="65%" stop-color="#09060d" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#09060d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fb923c"/><stop offset="100%" stop-color="#991b1b"/></linearGradient>
+  </defs>
+  <ellipse cx="128" cy="226" rx="58" ry="14" fill="url(#char3d_ground)"/>
+  <g filter="url(#vol3d_char)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M52 194 C34 152 68 106 128 104 C188 106 218 146 212 192 C192 218 82 222 52 194 Z" fill="url(#eg)" stroke="#450a0a" stroke-width="5"/>
+      <path d="M84 108 L96 64 L118 98 L134 52 L152 96 L176 68 L178 112" fill="#facc15" stroke="#b45309" stroke-width="4"/>
+      <ellipse cx="102" cy="144" rx="11" ry="12" fill="#fef08a" stroke="#450a0a" stroke-width="3"/>
+      <ellipse cx="152" cy="144" rx="11" ry="12" fill="#fef08a" stroke="#450a0a" stroke-width="3"/>
+      <circle cx="104" cy="144" r="5" fill="#dc2626"/><circle cx="150" cy="144" r="5" fill="#dc2626"/>
+      <path d="M98 178 Q128 192 158 178" fill="#450a0a" stroke="#fef08a" stroke-width="3"/>
+  </g>
+</svg>

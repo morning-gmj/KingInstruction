@@ -3,6 +3,7 @@ import { getDemonLordSpriteUrl } from '../game/assets';
 import { tileIdx } from '../game/mapGenerator';
 import {
   DEMON_LORD_FORM_NAMES,
+  DEMON_LORD_MAX_OVERDRIVE_POWER,
   GameState,
   MAX_DUNGEON_LEVEL,
   SEEN_VISITED,
@@ -19,6 +20,7 @@ interface TopBarProps {
   onToggleMute: () => void;
   onOpenMap: () => void;
   onToggleDebug: () => void;
+  onDebugTriggerOverdrive?: () => void;
 }
 
 function formatElapsedTime(elapsed: number): string {
@@ -35,18 +37,25 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleMute,
   onOpenMap,
   onToggleDebug,
+  onDebugTriggerOverdrive,
 }) => {
   const miniCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const aliveCount = state.heroes.filter((h) => h.hp > 0).length;
   const totalCount = state.heroes.length;
   const demonPower = Math.round(state.demonLordPower);
-  const isFinalOverdrive = state.demonLordAwakening >= 5;
+  const isAssaulting = Boolean(state.demonLordAssault?.active);
+  const isFinalOverdrive = isAssaulting || state.demonLordAwakening >= 5;
   const isDemonDanger = isFinalOverdrive || demonPower >= 175;
   const awakeIdx = Math.min(4, Math.max(0, state.demonLordAwakening - 1));
   const awakeRoman = ['I', 'II', 'III', 'IV', 'V'][awakeIdx];
   const awakeFormName = DEMON_LORD_FORM_NAMES[awakeIdx];
-  const demonBarPct = Math.min(100, Math.max(8, Math.round(((demonPower - 100) / 200) * 100)));
+  const demonBarPct = isFinalOverdrive
+    ? Math.min(
+        100,
+        Math.max(12, Math.round(((demonPower - 260) / (DEMON_LORD_MAX_OVERDRIVE_POWER - 260)) * 100))
+      )
+    : Math.min(100, Math.max(8, Math.round(((demonPower - 100) / 160) * 100)));
 
   // 100×100 超ミニマップの軽量 Canvas 描画（44×44px）
   useEffect(() => {
@@ -135,8 +144,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               : 'bg-purple-950/45 border-purple-500/50'
           }`}
           title={
-            isFinalOverdrive
-              ? `⚠️ 最終形態【${awakeFormName}】暴走中！毎秒急激に戦力が跳ね上がっています！`
+            isAssaulting
+              ? '👁️ 時間切れ！魔王ヴァルゴスがマップ上へ降臨し勇者たちを襲撃中！！'
+              : isFinalOverdrive
+              ? `⚠️ 最終形態【${awakeFormName}】暴走中！${DEMON_LORD_MAX_OVERDRIVE_POWER}%到達で魔王がマップへ直接降臨して襲撃（時間切れ）！`
               : `現在: 第${awakeRoman}形態【${awakeFormName}】— 強くなるほど人間離れした姿へ変化します！`
           }
         >
@@ -150,7 +161,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <div className="flex flex-col justify-center flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1 text-[8.5px] leading-none font-black">
               <span className={isFinalOverdrive ? 'text-red-300' : 'text-purple-200'}>
-                {isFinalOverdrive ? '👁️暴走V' : `😈魔王${awakeRoman}`}
+                {isAssaulting ? '👁️襲撃中!' : isFinalOverdrive ? '👁️暴走V' : `😈魔王${awakeRoman}`}
               </span>
               <span
                 className={
@@ -161,7 +172,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                     : 'text-amber-300 tabular-nums'
                 }
               >
-                {demonPower}%
+                {isFinalOverdrive && !isAssaulting
+                  ? `${demonPower}/${DEMON_LORD_MAX_OVERDRIVE_POWER}%`
+                  : `${demonPower}%`}
               </span>
             </div>
             <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-purple-500/40">
@@ -201,6 +214,17 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           {bgmMuted ? '🔇' : '🔊'}
         </button>
+
+        {showDebugToggle && state.debugMode && onDebugTriggerOverdrive && (
+          <button
+            type="button"
+            onClick={onDebugTriggerOverdrive}
+            className="px-1.5 py-1 rounded text-[8.5px] font-bold border bg-rose-700/80 border-rose-300 text-white shadow"
+            title="デバッグ用：魔王戦力を臨界直前(992%)へ引き上げてマップ降臨襲撃をテスト"
+          >
+            👁️臨界
+          </button>
+        )}
 
         {showDebugToggle && (
           <button

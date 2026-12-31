@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <filter id="vol3d_char" x="-16%" y="-14%" width="132%" height="132%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="5.2" specularConstant="0.58" specularExponent="20" lighting-color="#fff4de" result="specRaw">
+        <fePointLight x="-40" y="-75" z="195"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="aoBlur"/>
+      <feOffset in="aoBlur" dx="-5" dy="-6" result="aoOff"/>
+      <feComposite in="SourceAlpha" in2="aoOff" operator="out" result="aoEdge"/>
+      <feFlood flood-color="#1c0f0a" flood-opacity="0.32" result="aoCol"/>
+      <feComposite in="aoCol" in2="aoEdge" operator="in" result="aoShadow"/>
+      <feComposite in="aoShadow" in2="SourceGraphic" operator="over" result="sculpted"/>
+      <feBlend in="sculpted" in2="specClip" mode="screen" result="litFigurine"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="4.2" flood-color="#09070d" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="char3d_ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#09060d" stop-opacity="0.62"/>
+      <stop offset="65%" stop-color="#09060d" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#09060d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f1f5f9"/><stop offset="100%" stop-color="#94a3b8"/></linearGradient>
+  </defs>
+  <ellipse cx="128" cy="226" rx="58" ry="14" fill="url(#char3d_ground)"/>
+  <g filter="url(#vol3d_char)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M100 132 L156 132 L164 210 L92 210 Z" fill="#334155" stroke="#0f172a" stroke-width="5"/>
+      <circle cx="128" cy="92" r="42" fill="url(#eg)" stroke="#1e293b" stroke-width="5"/>
+      <circle cx="112" cy="92" r="10" fill="#0f172a"/><circle cx="144" cy="92" r="10" fill="#0f172a"/>
+      <circle cx="112" cy="92" r="4" fill="#38bdf8"/><circle cx="144" cy="92" r="4" fill="#38bdf8"/>
+      <path d="M180 56 C224 96 224 168 180 206" fill="none" stroke="#92400e" stroke-width="8"/>
+      <line x1="180" y1="56" x2="180" y2="206" stroke="#cbd5e1" stroke-width="2.5"/>
+      <line x1="146" y1="132" x2="226" y2="132" stroke="#38bdf8" stroke-width="5"/>
+      <polygon points="234,132 216,122 216,142" fill="#e0f2fe"/>
+  </g>
+</svg>

@@ -16,9 +16,11 @@ import {
   tileIdx,
 } from './mapGenerator';
 import {
+  AttackVfxKind,
   BossBattleState,
   BossBattleVisual,
   DEMON_LORD_FORM_NAMES,
+  DEMON_LORD_MAX_OVERDRIVE_POWER,
   DemonLordAssessment,
   EnemyEntity,
   EnemySpriteId,
@@ -92,6 +94,13 @@ const EQUIP_POOL: EquipItemType[] = [
   'LUCKY_DICE',
   'VAMPIRE_FANG',
   'DRAGON_HEART',
+  'VALKYRIE_LANCE',
+  'ARCANE_RIFLE',
+  'ASTRO_GLOBE',
+  'PHOENIX_CLOAK',
+  'RUNE_GREATSHIELD',
+  'OVERLORD_BANNER',
+  'ABYSS_CRYSTAL_RING',
 ];
 
 const ULTRA_RARE_EQUIPS: EquipItemType[] = [
@@ -110,6 +119,13 @@ const ULTRA_RARE_EQUIPS: EquipItemType[] = [
   'ANGEL_HALO',
   'BERSERK_RING',
   'ROYAL_SCEPTER',
+  'VALKYRIE_LANCE',
+  'ARCANE_RIFLE',
+  'ASTRO_GLOBE',
+  'PHOENIX_CLOAK',
+  'RUNE_GREATSHIELD',
+  'OVERLORD_BANNER',
+  'ABYSS_CRYSTAL_RING',
 ];
 
 const EPIC_EQUIPS = new Set<EquipItemType>(ULTRA_RARE_EQUIPS);
@@ -227,6 +243,128 @@ function recordFoundItem(state: GameState, spriteKey: string): void {
   }
 }
 
+/** 職業ごとの武器・魔法攻撃エフェクト種別を決定 */
+export function resolveHeroVfxKind(jobId: JobId, isSkill = false): AttackVfxKind {
+  switch (jobId) {
+    case 'MAGE':
+    case 'ALCHEMIST':
+    case 'DRAGOON':
+      return 'FIRE';
+    case 'SAGE':
+      return isSkill ? 'LIGHTNING' : 'ICE';
+    case 'CHRONOMANCER':
+      return isSkill ? 'ICE' : 'LIGHTNING';
+    case 'ENGINEER':
+      return 'LIGHTNING';
+    case 'GUNNER':
+      return isSkill ? 'LIGHTNING' : 'ARROW';
+    case 'HUNTER':
+    case 'NINJA':
+      return 'ARROW';
+    case 'PALADIN':
+    case 'PRIEST':
+    case 'SUMMONER':
+    case 'VALKYRIE':
+    case 'ASTROLOGER':
+    case 'FORTUNE_TELLER':
+      return 'HOLY';
+    case 'HERO':
+      return isSkill ? 'HOLY' : 'SLASH';
+    case 'RUNE_KNIGHT':
+      return isSkill ? 'LIGHTNING' : 'SLASH';
+    case 'DARK_KNIGHT':
+    case 'NECROMANCER':
+      return 'DARK';
+    case 'WARRIOR':
+    case 'MARTIAL_ARTIST':
+    case 'BEASTMASTER':
+    case 'JESTER':
+    case 'MERCHANT':
+      return 'STRIKE';
+    case 'KNIGHT':
+    case 'THIEF':
+    case 'SAMURAI':
+    case 'DANCER':
+    case 'SCHOLAR':
+    case 'BARD':
+    default:
+      return 'SLASH';
+  }
+}
+
+/** 敵モンスターごとの攻撃エフェクト種別を決定 */
+export function resolveEnemyVfxKind(spriteId: EnemySpriteId): AttackVfxKind {
+  if (
+    spriteId === 'ifrit' ||
+    spriteId === 'magma_salamander' ||
+    spriteId === 'dragon' ||
+    spriteId === 'phoenix' ||
+    spriteId === 'chaos_golem'
+  ) {
+    return 'FIRE';
+  }
+  if (spriteId === 'frost_slime' || spriteId === 'leviathan' || spriteId === 'crystal_golem') {
+    return 'ICE';
+  }
+  if (spriteId === 'storm_griffin' || spriteId === 'clockwork_knight') {
+    return 'LIGHTNING';
+  }
+  if (spriteId === 'bone_archer' || spriteId === 'harpy' || spriteId === 'wyvern') {
+    return 'ARROW';
+  }
+  if (
+    spriteId === 'dark_knight' ||
+    spriteId === 'valkyrie_dark' ||
+    spriteId === 'reaper' ||
+    spriteId === 'dullahan' ||
+    spriteId === 'skeleton' ||
+    spriteId === 'lizardman'
+  ) {
+    return 'SLASH';
+  }
+  if (
+    spriteId === 'lich' ||
+    spriteId === 'vampire' ||
+    spriteId === 'mage_lord' ||
+    spriteId === 'necro_dragon' ||
+    spriteId === 'void_monarch' ||
+    spriteId === 'star_eater' ||
+    spriteId === 'abyss_wyrm' ||
+    spriteId === 'death_emperor' ||
+    spriteId === 'fallen_angel' ||
+    spriteId === 'demon_lord' ||
+    spriteId === 'banshee' ||
+    spriteId === 'ghost' ||
+    spriteId === 'succubus'
+  ) {
+    return 'DARK';
+  }
+  return 'STRIKE';
+}
+
+function pushAttackEffect(
+  state: GameState,
+  kind: AttackVfxKind,
+  fromPos: GridPos,
+  toPos: GridPos,
+  damage: number,
+  isCrit = false
+): void {
+  state.attackEffects.push({
+    id: makeLogId(),
+    kind,
+    fromPos: { ...fromPos },
+    toPos: { ...toPos },
+    damage,
+    isCrit,
+    createdAt: state.elapsedSec,
+    duration: kind === 'ARROW' ? 0.52 : 0.68,
+  });
+  if (state.attackEffects.length > 26) {
+    state.attackEffects.splice(0, state.attackEffects.length - 26);
+  }
+}
+
 /**
  * 魔王の現在ステータスを計算（評価関数と実戦の両方で完全一致させる）
  * 最終形態（第V形態・戦力260%超過）突入後は暴走補正がかかり、放置するほど討伐不能へ急加速！
@@ -286,11 +424,13 @@ export function evaluatePartyVsDemonLord(state: {
     const jobBossBonus =
       h.jobId === 'HERO'
         ? 1.45
-        : h.jobId === 'PALADIN'
+        : h.jobId === 'VALKYRIE'
+        ? 1.28
+        : h.jobId === 'PALADIN' || h.jobId === 'RUNE_KNIGHT'
         ? 1.25
-        : h.jobId === 'SAMURAI' || h.jobId === 'DRAGOON' || h.jobId === 'DARK_KNIGHT'
+        : h.jobId === 'SAMURAI' || h.jobId === 'DRAGOON' || h.jobId === 'DARK_KNIGHT' || h.jobId === 'GUNNER'
         ? 1.22
-        : h.jobId === 'MAGE' || h.jobId === 'SUMMONER' || h.jobId === 'NECROMANCER'
+        : h.jobId === 'MAGE' || h.jobId === 'SUMMONER' || h.jobId === 'NECROMANCER' || h.jobId === 'CHRONOMANCER' || h.jobId === 'ASTROLOGER'
         ? 1.18
         : 1.0;
     const rawHit = Math.max(6, h.atk * (1 + h.bossMultBonus) * jobBossBonus * blessingMult - bossDef * 0.48);
@@ -987,6 +1127,8 @@ export function createLobbyState(
       lastSpokenAt: -99,
       lastSpokenTier: null,
     },
+    attackEffects: [],
+    demonLordAssault: null,
     ancientBlessingStacks: 0,
     bossBattle: null,
     result: null,
@@ -1130,11 +1272,21 @@ function giveEquipToHero(state: GameState, hero: Hero, equipType: EquipItemType)
     hero.reviveCharges += 1;
     hero.regenPerSec += 3;
   }
+  if (equipType === 'PHOENIX_CLOAK') {
+    hero.reviveCharges += 1;
+    hero.regenPerSec += 2;
+  }
   if (equipType === 'VAMPIRE_FANG') {
     hero.lifestealPct = Math.min(0.6, Number((hero.lifestealPct + 0.22).toFixed(2)));
   }
   if (equipType === 'BERSERK_RING') {
     hero.lifestealPct = Math.min(0.65, Number((hero.lifestealPct + 0.25).toFixed(2)));
+  }
+  if (equipType === 'ABYSS_CRYSTAL_RING') {
+    hero.lifestealPct = Math.min(0.65, Number((hero.lifestealPct + 0.18).toFixed(2)));
+  }
+  if (equipType === 'ASTRO_GLOBE') {
+    state.compassActiveUntil = Math.max(state.compassActiveUntil, state.elapsedSec + 45);
   }
   if (equipType === 'CROWN_OF_KING') {
     hero.mental = 100;
@@ -1175,6 +1327,41 @@ function giveEquipToHero(state: GameState, hero: Hero, equipType: EquipItemType)
 function giveItemToHero(state: GameState, hero: Hero, item: ItemType): void {
   const meta = ITEM_META[item];
   recordFoundItem(state, meta.spriteKey);
+
+  // 時空の砂時計：入手即発動で魔王戦力を少し押し戻し(-14%)＆全員加速！
+  if (item === 'CHRONO_SAND') {
+    const beforeP = Math.round(state.demonLordPower);
+    state.demonLordPower = Math.max(100, Number((state.demonLordPower - 14).toFixed(2)));
+    state.demonLordAwakening = getAwakeningFromPower(state.demonLordPower, state.dungeonLevel);
+    state.heroes.forEach((h) => {
+      if (h.hp > 0) h.bardBuffUntil = Math.max(h.bardBuffUntil, state.elapsedSec + 22);
+    });
+    addLog(
+      state,
+      hero.id,
+      'INSPECT',
+      `⏳ 【${meta.name}】発動！時を巻き戻し魔王戦力を ${beforeP}% → ${Math.round(state.demonLordPower)}% へ押し戻した！`
+    );
+    setAlert(
+      state,
+      `⏳ 時空の砂時計発動！魔王戦力 -14%（現在 ${Math.round(state.demonLordPower)}%）＆全員加速！`,
+      'GOLD',
+      5
+    );
+    state.itemGetBanner = {
+      id: makeLogId(),
+      heroId: hero.id,
+      heroName: hero.name,
+      heroJobId: hero.jobId,
+      itemName: meta.name,
+      itemSpriteKey: meta.spriteKey,
+      isEquip: false,
+      powerUpText: '魔王戦力 -14% 巻き戻し＆全員22秒間加速！！',
+      rarity: 'EPIC',
+      until: state.elapsedSec + 3.8,
+    };
+    return;
+  }
 
   // 叡智の古書：入手即発動で大量EXP+145！レベル上げの切り札！
   if (item === 'EXP_TOME') {
@@ -1308,25 +1495,29 @@ function giveItemToHero(state: GameState, hero: Hero, item: ItemType): void {
 function randomLootItem(preferRare = false): ItemType {
   const r = Math.random();
   if (preferRare) {
-    if (r < 0.16) return 'EXP_TOME';
-    if (r < 0.3) return 'STAR_MAP';
-    if (r < 0.42) return 'COMPASS';
-    if (r < 0.56) return 'POWER_DRINK';
-    if (r < 0.68) return 'MIRROR_SHIELD';
-    if (r < 0.8) return 'REVIVE_FEATHER';
-    if (r < 0.9) return 'MEGA_ELIXIR';
-    return 'SPEED_FEATHER';
+    if (r < 0.14) return 'EXP_TOME';
+    if (r < 0.25) return 'STAR_MAP';
+    if (r < 0.36) return 'CHRONO_SAND';
+    if (r < 0.48) return 'DRAGON_ELIXIR';
+    if (r < 0.6) return 'STAR_BOMB';
+    if (r < 0.72) return 'POWER_DRINK';
+    if (r < 0.82) return 'MIRROR_SHIELD';
+    if (r < 0.91) return 'REVIVE_FEATHER';
+    return 'MEGA_ELIXIR';
   }
-  if (r < 0.16) return 'POTION';
-  if (r < 0.27) return 'EXP_TOME';
-  if (r < 0.37) return 'COMPASS';
-  if (r < 0.46) return 'HOLY_WATER';
-  if (r < 0.55) return 'BOMB';
-  if (r < 0.64) return 'POWER_DRINK';
-  if (r < 0.72) return 'SPEED_FEATHER';
-  if (r < 0.8) return 'MIRROR_SHIELD';
-  if (r < 0.87) return 'ANTIDOTE';
-  if (r < 0.93) return 'SMOKE_BOMB';
+  if (r < 0.14) return 'POTION';
+  if (r < 0.24) return 'EXP_TOME';
+  if (r < 0.33) return 'COMPASS';
+  if (r < 0.41) return 'HOLY_WATER';
+  if (r < 0.49) return 'BOMB';
+  if (r < 0.56) return 'STAR_BOMB';
+  if (r < 0.63) return 'DRAGON_ELIXIR';
+  if (r < 0.7) return 'POWER_DRINK';
+  if (r < 0.77) return 'SPEED_FEATHER';
+  if (r < 0.83) return 'MIRROR_SHIELD';
+  if (r < 0.89) return 'CHRONO_SAND';
+  if (r < 0.94) return 'ANTIDOTE';
+  if (r < 0.97) return 'SMOKE_BOMB';
   return 'WARP_CRYSTAL';
 }
 
@@ -1624,9 +1815,32 @@ function engageEnemyWithHero(state: GameState, hero: Hero, enemy: EnemyEntity): 
 }
 
 /**
+ * この勇者が単独では避けたい強敵・災厄級の危険座標一覧を返す（別ルート迂回探索用）
+ * 仲間がそばに2人以上いる／援護急行中／すでに強敵へ突撃中は迂回しない！
+ */
+function getDangerousEnemyPositions(state: GameState, hero: Hero): GridPos[] {
+  if (hero.assistingHeroId || hero.isRallied) return [];
+  const nearbyAllies = getAlliesNearby(state, hero.position, 5, hero.id).length;
+  if (nearbyAllies >= 2) return [];
+
+  const zones: GridPos[] = [];
+  for (const e of state.enemies) {
+    if (e.hp <= 0 || e.isMimic || e.isRareLoot) continue;
+    const isThreat = e.isCalamity || e.tier >= 3 || (e.isStrong && e.atk >= hero.maxHp * 0.22);
+    if (!isThreat) continue;
+    const d = manhattanDist(hero.position, e.position);
+    if (d <= 14 && (e.encountered || hasLineOfSight(state.maze.tiles, state.maze.width, hero.position, e.position))) {
+      zones.push(e.position);
+    }
+  }
+  return zones;
+}
+
+/**
  * 強い敵が視界（壁遮蔽込み）に入ったときの自律判断：
- * - 近くに援軍に来られる仲間がいれば「SOSを出して仲間を呼び、合流して一緒に倒す」！
- * - 孤立している／HPが低い／慎重派なら「遭遇前に逃げる」！
+ * - 近くに援軍に来られる仲間がいれば「SOSを出して安全距離で待機→仲間が到着次第みんなで共闘突入」！
+ * - 回避する場合は「行ったり来たり」せず、強敵周辺を除外した【別の迂回ルート】を即座に探索して進行！
+ * - 迂回路もない袋小路なら仲間を呼ぶか、味方の方へ合流撤退して立ち往生を完全防止！
  */
 function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
   if (
@@ -1650,18 +1864,19 @@ function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
   });
 
   if (!scaryEnemy) return false;
+  scaryEnemy.encountered = true;
   recordSeenEnemy(state, scaryEnemy.spriteId);
 
-  const alliesClose = getAlliesNearby(state, hero.position, 4, hero.id);
+  const alliesClose = getAlliesNearby(state, hero.position, 5, hero.id);
   const alliesCloseCount = alliesClose.length;
 
   // すでに強敵発見SOSを出して仲間を待っている場合の連携挙動！
-  if (hero.isSos && hero.sosReason?.includes('強敵')) {
+  if (hero.isSos && (hero.sosReason?.includes('強敵') || hero.sosReason?.includes('災厄'))) {
     if (alliesCloseCount >= 1) {
       // 仲間が駆けつけた！一緒に突撃して強敵を討伐する！
       hero.path = findPathKnownMazeBFS(state.maze, hero.position, scaryEnemy.position, 600);
       hero.aiState = 'EXPLORING';
-      hero.actionCooldown = 0.2;
+      hero.actionCooldown = 0.15;
       addLog(
         state,
         hero.id,
@@ -1671,32 +1886,76 @@ function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
       return false;
     }
     const waited = state.elapsedSec - (hero.sosSince ?? state.elapsedSec);
-    if (waited < 16) {
-      // 援軍が到着するまで安全距離を保って待機・牽制！
+    if (waited < 15) {
+      // 援軍到着まで少し距離を取りつつ待機（距離2以下なら1〜2歩だけ離れる）
+      if (manhattanDist(hero.position, scaryEnemy.position) <= 2) {
+        const safeStep = getWalkableNeighbors(state.maze, hero.position).sort(
+          (a, b) => manhattanDist(b, scaryEnemy.position) - manhattanDist(a, scaryEnemy.position)
+        )[0];
+        if (safeStep && manhattanDist(safeStep, scaryEnemy.position) > manhattanDist(hero.position, scaryEnemy.position)) {
+          hero.path = [safeStep];
+          hero.moveTarget = null;
+          hero.moveProgress = 0;
+          return true;
+        }
+      }
       hero.moveTarget = null;
       hero.moveProgress = 0;
       hero.path = [];
-      hero.actionCooldown = 1.4;
+      hero.actionCooldown = 1.1;
       return true;
     }
-    // 一定時間待っても誰も来なければ安全に離脱
+    // 一定時間待っても誰も来なければSOS解除して別ルート迂回へ切り替え
     hero.isSos = false;
     hero.sosReason = null;
   }
 
-  // 援軍に駆けつけられる健康な仲間が34マス以内にいるかチェック
+  // すでに十分な仲間（2人以上）と一緒なら逃げずに堂々と戦う！
+  if (alliesCloseCount >= 2 && hero.hp >= hero.maxHp * 0.45) {
+    return false;
+  }
+
+  // 別の迂回ルートがあるか事前チェック（強敵の半径4マスを完全除外したルート探索！）
+  const dangerZones = getDangerousEnemyPositions(state, hero);
+  if (!dangerZones.some((z) => samePos(z, scaryEnemy.position))) {
+    dangerZones.push(scaryEnemy.position);
+  }
+  const otherLeadersPos = state.heroes
+    .filter((o) => o.id !== hero.id && o.hp > 0 && (o.squadId === null || o.squadId !== hero.squadId))
+    .map((o) => o.position);
+  const awayDx = Math.sign(hero.position.x - scaryEnemy.position.x);
+  const awayDy = Math.sign(hero.position.y - scaryEnemy.position.y);
+  // 強敵から遠ざかる・もしくは直角方向への別ルートを優先探索
+  const detourDir =
+    awayDx === 0 && awayDy === 0
+      ? { dx: 1, dy: 0 }
+      : Math.random() < 0.5
+      ? { dx: awayDx, dy: awayDy }
+      : { dx: -awayDy || awayDx, dy: awayDx || awayDy };
+  const detourPath = findNearestUnvisitedPath(
+    state.maze,
+    hero.position,
+    otherLeadersPos,
+    detourDir,
+    5600,
+    dangerZones,
+    4
+  );
+
+  // 援軍に駆けつけられる健康な仲間が38マス以内にいるかチェック
   const potentialHelpers = state.heroes.filter(
     (other) =>
       other.id !== hero.id &&
-      other.hp > other.maxHp * 0.45 &&
+      other.hp > other.maxHp * 0.42 &&
       !other.isSos &&
       other.aiState !== 'COMBAT' &&
       other.trappedUntil <= state.elapsedSec &&
-      manhattanDist(other.position, hero.position) <= 34
+      manhattanDist(other.position, hero.position) <= 38
   );
 
-  // 仲間を呼んで一緒に倒す判断（HP十分＆駆けつけ可能な仲間がいるとき！）
-  if (alliesCloseCount === 0 && potentialHelpers.length >= 1 && hero.hp >= hero.maxHp * 0.52) {
+  // 仲間を呼んで一緒に立ち向かう判断（迂回路がない袋小路なら最優先で仲間を呼ぶ！）
+  const noDetourAvailable = detourPath.length < 2;
+  if (alliesCloseCount === 0 && potentialHelpers.length >= 1 && hero.hp >= hero.maxHp * 0.46) {
     const isFighter =
       hero.jobId === 'HERO' ||
       hero.jobId === 'WARRIOR' ||
@@ -1705,17 +1964,20 @@ function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
       hero.jobId === 'DARK_KNIGHT' ||
       hero.jobId === 'DRAGOON' ||
       hero.jobId === 'SAMURAI' ||
+      hero.jobId === 'VALKYRIE' ||
+      hero.jobId === 'RUNE_KNIGHT' ||
       hero.jobId === 'MARTIAL_ARTIST';
-    const callAlliesProb =
-      (isFighter ? 0.62 : 0.46) +
-      (potentialHelpers.length >= 2 ? 0.16 : 0) +
-      (hero.trait === 'TEAM_PLAYER' ? 0.2 : 0) +
-      (hero.trait === 'AGGRESSIVE' ? 0.14 : 0) +
-      (hero.trait === 'CAUTIOUS' ? -0.18 : 0) +
-      (hero.rarity === 'SSR' || hero.rarity === 'SR' ? 0.1 : -0.06) +
-      (hero.mental < 40 ? -0.22 : 0);
+    const callAlliesProb = noDetourAvailable
+      ? 0.96
+      : (isFighter ? 0.64 : 0.48) +
+        (potentialHelpers.length >= 2 ? 0.16 : 0) +
+        (hero.trait === 'TEAM_PLAYER' ? 0.2 : 0) +
+        (hero.trait === 'AGGRESSIVE' ? 0.14 : 0) +
+        (hero.trait === 'CAUTIOUS' ? -0.16 : 0) +
+        (hero.rarity === 'SSR' || hero.rarity === 'SR' ? 0.1 : -0.05) +
+        (hero.mental < 40 ? -0.18 : 0);
 
-    if (Math.random() < clamp(callAlliesProb, 0.2, 0.88)) {
+    if (Math.random() < clamp(callAlliesProb, 0.24, 0.96)) {
       const tag = scaryEnemy.isCalamity
         ? `災厄級【${scaryEnemy.name}】発見・共闘要請`
         : `強敵【${scaryEnemy.name}】発見・共闘要請`;
@@ -1723,62 +1985,83 @@ function tryFleeFromStrongEnemyInSight(state: GameState, hero: Hero): boolean {
       hero.moveTarget = null;
       hero.moveProgress = 0;
       hero.path = [];
-      hero.actionCooldown = 1.8;
+      hero.actionCooldown = 1.5;
       addLog(
         state,
         hero.id,
         'SOS',
-        `🆘 強敵【${scaryEnemy.name}】を発見！逃げるだけじゃ進めない、みんな来て一緒に倒そう！！`
+        noDetourAvailable
+          ? `🆘 強敵【${scaryEnemy.name}】に道を塞がれた！みんな駆けつけて一緒に倒そう！！`
+          : `🆘 強敵【${scaryEnemy.name}】を発見！仲間を呼んでみんなで囲んで倒そう！！`
       );
       return true;
     }
   }
 
+  // 別ルート迂回でスマートに回避する判断（もう単純な4歩バック→行ったり来たりはしない！）
   const isSquishy =
     hero.jobId === 'MAGE' ||
     hero.jobId === 'PRIEST' ||
     hero.jobId === 'SCHOLAR' ||
-    hero.jobId === 'BARD';
-  const fleeOnSightProb =
-    (isSquishy ? 0.64 : 0.36) +
+    hero.jobId === 'BARD' ||
+    hero.jobId === 'ASTROLOGER' ||
+    hero.jobId === 'CHRONOMANCER';
+  const avoidOnSightProb =
+    (isSquishy ? 0.68 : 0.42) +
     (scaryEnemy.isCalamity ? 0.3 : 0) +
     (hero.rarity === 'C' ? 0.22 : hero.rarity === 'SSR' ? -0.18 : 0) +
     (hero.trait === 'CAUTIOUS' ? 0.28 : 0) +
     (hero.trait === 'AGGRESSIVE' ? -0.22 : 0) +
-    (hero.mental < 45 ? 0.25 : 0) +
+    (hero.mental < 45 ? 0.24 : 0) +
     (hero.hp / hero.maxHp < 0.72 ? 0.25 : 0) +
-    (alliesCloseCount === 0 ? 0.2 : -0.16 * alliesCloseCount) -
+    (alliesCloseCount === 0 ? 0.2 : -0.18 * alliesCloseCount) -
     hero.equips.length * 0.08;
 
-  if (Math.random() >= clamp(fleeOnSightProb, 0.12, 0.94)) return false;
+  if (Math.random() >= clamp(avoidOnSightProb, 0.14, 0.94)) return false;
 
-  const fleeSteps: GridPos[] = [];
-  let cur = { ...hero.position };
-  for (let s = 0; s < 4; s++) {
-    const nbs = getWalkableNeighbors(state.maze, cur).filter(
-      (p) => !fleeSteps.some((f) => samePos(f, p))
+  if (detourPath.length >= 2) {
+    hero.aiState = 'EXPLORING';
+    hero.path = detourPath;
+    hero.moveTarget = null;
+    hero.moveProgress = 0;
+    addLog(
+      state,
+      hero.id,
+      'INFO',
+      `🧭 強敵【${scaryEnemy.name}】を回避！別の迂回ルートへ切り替えて探索を進めます！`
     );
-    if (nbs.length === 0) break;
-    nbs.sort(
-      (a, b) =>
-        manhattanDist(b, scaryEnemy.position) - manhattanDist(a, scaryEnemy.position)
-    );
-    cur = nbs[0];
-    fleeSteps.push(cur);
+    return true;
   }
-  if (fleeSteps.length === 0) return false;
 
-  hero.aiState = 'FLEEING';
-  hero.path = fleeSteps;
-  hero.moveTarget = null;
-  hero.moveProgress = 0;
-  addLog(
-    state,
-    hero.id,
-    'MENTAL_LOW',
-    `💨 ひぃっ！強敵【${scaryEnemy.name}】が視界に入った！見つかる前に逃げよう！！`
-  );
-  return true;
+  // 迂回路が全く見つからない場合：一番近い味方の元へ合流して立ち往生を回避！
+  const nearestAlly = state.heroes
+    .filter((o) => o.id !== hero.id && o.hp > 0 && o.trappedUntil <= state.elapsedSec)
+    .sort((a, b) => manhattanDist(hero.position, a.position) - manhattanDist(hero.position, b.position))[0];
+  if (nearestAlly) {
+    const regroupPath = findPathKnownMazeBFS(
+      state.maze,
+      hero.position,
+      nearestAlly.position,
+      2000,
+      dangerZones,
+      3
+    );
+    if (regroupPath.length > 0) {
+      hero.aiState = 'FLEEING';
+      hero.path = regroupPath.slice(0, 12);
+      hero.moveTarget = null;
+      hero.moveProgress = 0;
+      addLog(
+        state,
+        hero.id,
+        'MENTAL_LOW',
+        `💨 強敵【${scaryEnemy.name}】を避けて${nearestAlly.name}の元へ合流しに行くぞ！`
+      );
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function handleEnterTile(state: GameState, hero: Hero): void {
@@ -2189,11 +2472,31 @@ function tryAutoUseItems(
       const dmg = 55 + Math.floor(Math.random() * 18);
       enemy.hp = Math.max(0, enemy.hp - dmg);
       hero.stats.damageDealt += dmg;
-      hero.lastCombatVisual = { actor: 'SKILL', amount: dmg, label: '💧浄化の聖水!', at: state.elapsedSec };
+      hero.lastCombatVisual = { actor: 'SKILL', amount: dmg, label: '💧浄化の聖水!', at: state.elapsedSec, vfxKind: 'HOLY' };
+      pushAttackEffect(state, 'HOLY', hero.position, enemy.position, dmg, true);
       addLog(state, hero.id, 'COMBAT', `💧 浄化の聖水を浴びせた！${enemy.name}に${dmg}ダメージ＆精神回復！`);
     } else {
       addLog(state, hero.id, 'INFO', `💧 浄化の聖水で毒と不安を清めた！`);
     }
+    return true;
+  }
+
+  // 0.95. 竜血のエリクサー: ピンチ時または強敵戦でHP全回復＋30秒竜化バースト！
+  if (
+    hero.hp > 0 &&
+    hero.items.includes('DRAGON_ELIXIR') &&
+    (hero.hp <= hero.maxHp * 0.52 || (inCombat && enemy && (enemy.isStrong || enemy.isCalamity)))
+  ) {
+    const idx = hero.items.indexOf('DRAGON_ELIXIR');
+    hero.items.splice(idx, 1);
+    const heal = hero.maxHp - hero.hp;
+    hero.hp = hero.maxHp;
+    hero.poisonTicks = 0;
+    hero.powerDrinkUntil = Math.max(hero.powerDrinkUntil, state.elapsedSec + 30);
+    hero.mental = clamp(hero.mental + 28, 0, 100);
+    hero.lastCombatVisual = { actor: 'HEAL', amount: heal, label: '🩸竜血バースト!', at: state.elapsedSec, vfxKind: 'HEAL' };
+    pushAttackEffect(state, 'HEAL', hero.position, hero.position, heal, true);
+    addLog(state, hero.id, 'INSPECT', `🩸 竜血のエリクサーを服用！HP全回復＆30秒間 竜化バースト！！`);
     return true;
   }
 
@@ -2261,13 +2564,26 @@ function tryAutoUseItems(
     }
   }
 
+  if (inCombat && enemy && enemy.hp > 20 && hero.items.includes('STAR_BOMB')) {
+    const idx = hero.items.indexOf('STAR_BOMB');
+    hero.items.splice(idx, 1);
+    const dmg = 92 + Math.floor(Math.random() * 24);
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    hero.stats.damageDealt += dmg;
+    hero.lastCombatVisual = { actor: 'SKILL', amount: dmg, label: '☄️星屑の魔導爆弾!!', at: state.elapsedSec, vfxKind: 'FIRE' };
+    pushAttackEffect(state, 'FIRE', hero.position, enemy.position, dmg, true);
+    addLog(state, hero.id, 'COMBAT', `☄️ ${enemy.name}に星屑の魔導爆弾が炸裂！！（${dmg}ダメージ！）`);
+    return true;
+  }
+
   if (inCombat && enemy && enemy.isStrong && enemy.hp > 20 && hero.items.includes('BOMB')) {
     const idx = hero.items.indexOf('BOMB');
     hero.items.splice(idx, 1);
     const dmg = 48 + Math.floor(Math.random() * 14);
     enemy.hp = Math.max(0, enemy.hp - dmg);
     hero.stats.damageDealt += dmg;
-    hero.lastCombatVisual = { actor: 'SKILL', amount: dmg, label: '魔導爆弾！', at: state.elapsedSec };
+    hero.lastCombatVisual = { actor: 'SKILL', amount: dmg, label: '魔導爆弾！', at: state.elapsedSec, vfxKind: 'FIRE' };
+    pushAttackEffect(state, 'FIRE', hero.position, enemy.position, dmg, true);
     addLog(state, hero.id, 'COMBAT', `💣 ${enemy.name}に魔導爆弾を投げつけた！（${dmg}ダメージ！）`);
     return true;
   }
@@ -2443,10 +2759,19 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
                 ? 0.55
                 : 0.66) - (enemy.isStrong ? 0.18 : 0);
 
-        const escapePath = findPathKnownMazeBFS(state.maze, hero.position, state.startPos, 200);
+        const escapePath = findPathKnownMazeBFS(
+          state.maze,
+          hero.position,
+          state.startPos,
+          300,
+          [enemy.position],
+          2
+        );
         const retreatDest =
-          escapePath[Math.min(3, escapePath.length - 1)] ??
-          getWalkableNeighbors(state.maze, hero.position)[0];
+          escapePath[Math.min(4, escapePath.length - 1)] ??
+          getWalkableNeighbors(state.maze, hero.position).sort(
+            (a, b) => manhattanDist(b, enemy.position) - manhattanDist(a, enemy.position)
+          )[0];
 
         if (retreatDest && Math.random() < escapeSuccess) {
           hero.prevPosition = { ...hero.position };
@@ -2479,8 +2804,8 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       }
     }
 
-    // 僧侶・聖騎士の回復
-    if ((hero.jobId === 'PRIEST' || hero.jobId === 'PALADIN') && hero.mp > 0) {
+    // 僧侶・聖騎士・戦乙女の回復
+    if ((hero.jobId === 'PRIEST' || hero.jobId === 'PALADIN' || hero.jobId === 'VALKYRIE') && hero.mp > 0) {
       const wounded = [...fighters]
         .filter((f) => f.hp < f.maxHp * 0.7 || f.poisonTicks > 0)
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
@@ -2491,7 +2816,8 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
         wounded.poisonTicks = 0;
         wounded.mental = clamp(wounded.mental + 10, 0, 100);
         hero.actionCooldown = 1.9;
-        hero.lastCombatVisual = { actor: 'HEAL', amount: heal, label: `ヒール→${wounded.name}`, at: state.elapsedSec };
+        hero.lastCombatVisual = { actor: 'HEAL', amount: heal, label: `ヒール→${wounded.name}`, at: state.elapsedSec, vfxKind: 'HEAL' };
+        pushAttackEffect(state, 'HEAL', hero.position, wounded.position, heal, false);
         addLog(state, hero.id, 'COMBAT', `✨ ${wounded.name}を回復！（HP+${heal}）`);
         continue;
       }
@@ -2589,6 +2915,37 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       });
       skillLabel = '💃 剣の舞・テンペスト！';
       isSkill = true;
+    } else if (hero.jobId === 'VALKYRIE' && Math.random() < 0.4) {
+      dmgMult = 1.72;
+      skillLabel = '🪽 聖槍・ヴァルキリースピア！';
+      isSkill = true;
+    } else if (hero.jobId === 'CHRONOMANCER' && hero.mp > 0) {
+      hero.mp -= 1;
+      dmgMult = 1.58;
+      fighters.forEach((f) => {
+        f.bardBuffUntil = Math.max(f.bardBuffUntil, state.elapsedSec + 6);
+      });
+      skillLabel = '⏳ 時空凍裂・クロノフリーズ！';
+      isSkill = true;
+    } else if (hero.jobId === 'GUNNER' && Math.random() < 0.44) {
+      dmgMult = 1.8;
+      skillLabel = '🔫 雷撃魔導弾・レールショット！';
+      isSkill = true;
+    } else if (hero.jobId === 'BEASTMASTER' && Math.random() < 0.42) {
+      dmgMult = 1.66;
+      skillLabel = '🐾 魔獣連携ファングコンボ！';
+      isSkill = true;
+    } else if (hero.jobId === 'RUNE_KNIGHT' && Math.random() < 0.4) {
+      dmgMult = 1.68;
+      hero.shieldUntil = Math.max(hero.shieldUntil, state.elapsedSec + 3.5);
+      skillLabel = '🔷 雷炎ルーンブレイド！';
+      isSkill = true;
+    } else if (hero.jobId === 'ASTROLOGER' && hero.mp > 0) {
+      hero.mp -= 1;
+      dmgMult = 1.62;
+      state.compassActiveUntil = Math.max(state.compassActiveUntil, state.elapsedSec + 20);
+      skillLabel = '🌌 星光メテオバースト！';
+      isSkill = true;
     }
 
     if (hero.jobId === 'JESTER') {
@@ -2623,7 +2980,15 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
       hero.hp = Math.min(hero.maxHp, hero.hp + vampHeal);
     }
     hero.actionCooldown = 1.8 / (hero.speed * (isEncouraged ? 1.2 : 1.0) * (hasPowerDrink ? 1.2 : 1.0));
-    hero.lastCombatVisual = { actor: isSkill ? 'SKILL' : 'HERO', amount: dmg, label: skillLabel, at: state.elapsedSec };
+    const vfxKind = resolveHeroVfxKind(hero.jobId, isSkill);
+    hero.lastCombatVisual = {
+      actor: isSkill ? 'SKILL' : 'HERO',
+      amount: dmg,
+      label: skillLabel,
+      at: state.elapsedSec,
+      vfxKind,
+    };
+    pushAttackEffect(state, vfxKind, hero.position, enemy.position, dmg, isSkill);
 
     if (isSkill || Math.random() < 0.35) {
       addLog(state, hero.id, 'COMBAT', `${hero.emoji} ${enemy.name}に${skillLabel}（${dmg}ダメージ）`);
@@ -2770,12 +3135,15 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
     );
     target.hp = Math.max(0, target.hp - dmg);
     target.mental = clamp(target.mental - (enemy.isStrong ? 5 : 2), 0, 100);
+    const enemyVfx = resolveEnemyVfxKind(enemy.spriteId);
     target.lastCombatVisual = {
       actor: 'ENEMY',
       amount: dmg,
       label: covered ? '🛡️ かばった！' : `${enemy.name}の攻撃`,
       at: state.elapsedSec,
+      vfxKind: enemyVfx,
     };
+    pushAttackEffect(state, enemyVfx, enemy.position, target.position, dmg, enemy.isStrong);
 
     if (covered) {
       addLog(state, target.id, 'COMBAT', `🛡️ 仲間をかばった！（HP-${dmg}）`);
@@ -2963,6 +3331,26 @@ function tickBossBattle(state: GameState, dt: number): void {
       continue;
     }
 
+    if (hero.items.includes('STAR_BOMB')) {
+      const idx = hero.items.indexOf('STAR_BOMB');
+      hero.items.splice(idx, 1);
+      const dmg = Math.round(108 * blessingMult);
+      boss.bossHp = Math.max(0, boss.bossHp - dmg);
+      hero.stats.damageDealt += dmg;
+      hero.actionCooldown = 1.3;
+      pushVisual({
+        actorName: hero.name,
+        actorEmoji: '☄️',
+        isBoss: false,
+        text: `${hero.name}の星屑の魔導爆弾が魔王を直撃！！`,
+        damage: dmg,
+        isCrit: true,
+        vfxKind: 'FIRE',
+      });
+      if (boss.bossHp <= 0) break;
+      continue;
+    }
+
     if (hero.items.includes('BOMB')) {
       const idx = hero.items.indexOf('BOMB');
       hero.items.splice(idx, 1);
@@ -2977,12 +3365,13 @@ function tickBossBattle(state: GameState, dt: number): void {
         text: `${hero.name}の魔導爆弾が魔王に直撃！`,
         damage: dmg,
         isCrit: true,
+        vfxKind: 'FIRE',
       });
       if (boss.bossHp <= 0) break;
       continue;
     }
 
-    if (hero.jobId === 'PRIEST' && hero.mp > 0) {
+    if ((hero.jobId === 'PRIEST' || hero.jobId === 'VALKYRIE') && hero.mp > 0) {
       const injured = [...survivors].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (injured && injured.hp < injured.maxHp * 0.72) {
         hero.mp -= 1;
@@ -2997,6 +3386,7 @@ function tickBossBattle(state: GameState, dt: number): void {
           text: `${hero.name}が${injured.name}を癒やした！`,
           damage: heal,
           isHeal: true,
+          vfxKind: 'HEAL',
         });
         continue;
       }
@@ -3034,6 +3424,29 @@ function tickBossBattle(state: GameState, dt: number): void {
       survivors.forEach((s) => {
         s.bardBuffUntil = Math.max(s.bardBuffUntil, state.elapsedSec + 4);
       });
+      isCrit = true;
+    } else if (hero.jobId === 'VALKYRIE') {
+      mult *= 1.32;
+      isCrit = true;
+    } else if (hero.jobId === 'RUNE_KNIGHT') {
+      mult *= 1.28;
+      isCrit = true;
+    } else if (hero.jobId === 'GUNNER' && Math.random() < 0.44) {
+      mult *= 1.78;
+      isCrit = true;
+    } else if (hero.jobId === 'BEASTMASTER' && Math.random() < 0.42) {
+      mult *= 1.66;
+      isCrit = true;
+    } else if (hero.jobId === 'CHRONOMANCER' && hero.mp > 0) {
+      hero.mp -= 1;
+      mult *= 1.56;
+      survivors.forEach((s) => {
+        s.bardBuffUntil = Math.max(s.bardBuffUntil, state.elapsedSec + 4);
+      });
+      isCrit = true;
+    } else if (hero.jobId === 'ASTROLOGER' && hero.mp > 0) {
+      hero.mp -= 1;
+      mult *= 1.62;
       isCrit = true;
     }
     if ((hero.jobId === 'MAGE' || hero.jobId === 'SAGE') && hero.mp > 0) {
@@ -3089,7 +3502,14 @@ function tickBossBattle(state: GameState, dt: number): void {
     boss.bossHp = Math.max(0, boss.bossHp - dmg);
     hero.stats.damageDealt += dmg;
     hero.actionCooldown = 1.75 / (hero.speed * (bossEncouraged ? 1.2 : 1.0));
-    hero.lastCombatVisual = { actor: isCrit ? 'SKILL' : 'HERO', amount: dmg, label: '攻撃', at: state.elapsedSec };
+    const bossHeroVfx = resolveHeroVfxKind(hero.jobId, isCrit);
+    hero.lastCombatVisual = {
+      actor: isCrit ? 'SKILL' : 'HERO',
+      amount: dmg,
+      label: '攻撃',
+      at: state.elapsedSec,
+      vfxKind: bossHeroVfx,
+    };
 
     const speech = Math.random() < 0.35 ? pickDialogue(hero.jobId, 'BOSS_ATTACK') : `${hero.name}の攻撃！`;
     addLog(state, hero.id, 'COMBAT', `${hero.emoji} ${speech}（${dmg}ダメージ）`);
@@ -3100,6 +3520,7 @@ function tickBossBattle(state: GameState, dt: number): void {
       text: isCrit ? `${hero.name}の会心の一撃！` : `${hero.name}の攻撃！`,
       damage: dmg,
       isCrit,
+      vfxKind: bossHeroVfx,
     });
 
     if (boss.bossHp <= 0) break;
@@ -3141,6 +3562,7 @@ function tickBossBattle(state: GameState, dt: number): void {
         isBoss: true,
         text: '魔王の「暗黒瘴気波」！全員に大ダメージ！',
         damage: baseAoe,
+        vfxKind: 'DARK',
       });
     } else {
       // 並び順で前のキャラほど魔王の単体攻撃を受けやすい
@@ -3171,6 +3593,7 @@ function tickBossBattle(state: GameState, dt: number): void {
           ? `騎士${target.name}が魔王の一撃をかばった！`
           : `魔王の闇爪が${target.name}を襲う！`,
         damage: dmg,
+        vfxKind: boss.bossPhase >= 3 ? 'FIRE' : 'DARK',
       });
     }
 
@@ -3313,6 +3736,10 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     })),
     skills: { ...prevState.skills },
     logs: [...prevState.logs],
+    attackEffects: [...prevState.attackEffects],
+    demonLordAssault: prevState.demonLordAssault
+      ? { ...prevState.demonLordAssault, position: { ...prevState.demonLordAssault.position } }
+      : null,
     seenEnemySprites: [...prevState.seenEnemySprites],
     foundItemKeys: [...prevState.foundItemKeys],
     bossBattle: prevState.bossBattle
@@ -3332,6 +3759,83 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
 
   if (state.phase === 'BOSS_BATTLE') {
     tickBossBattle(state, dt);
+    return state;
+  }
+
+  // 終了したマップ攻撃エフェクトを自動掃除
+  if (state.attackEffects.length > 0) {
+    state.attackEffects = state.attackEffects.filter(
+      (fx) => state.elapsedSec - fx.createdAt < fx.duration
+    );
+  }
+
+  // === 魔王【完全臨界】マップ降臨・襲撃演出（時間切れ強制決戦への導入！） ===
+  if (state.demonLordAssault && state.demonLordAssault.active) {
+    const assault = state.demonLordAssault;
+    const living = state.heroes.filter((h) => h.hp > 0);
+    const targetHero =
+      living.find((h) => h.id === assault.targetHeroId) ?? living[0];
+
+    if (!targetHero) {
+      state.demonLordAssault = null;
+      finishGame(state, false);
+      return state;
+    }
+
+    // 魔王が壁を無視して勇者たちへ猛スピードで迫る！
+    const dx = targetHero.position.x - assault.position.x;
+    const dy = targetHero.position.y - assault.position.y;
+    const dist = Math.hypot(dx, dy);
+    const step = 3.2 * dt;
+    if (dist > 0.2) {
+      assault.position = {
+        x: assault.position.x + (dx / dist) * Math.min(step, dist),
+        y: assault.position.y + (dy / dist) * Math.min(step, dist),
+      };
+    }
+
+    // 降臨した魔王の周囲の霧を強制的に切り裂いて可視化
+    const rx = Math.round(assault.position.x);
+    const ry = Math.round(assault.position.y);
+    for (let oy = -3; oy <= 3; oy++) {
+      for (let ox = -3; ox <= 3; ox++) {
+        const nx = rx + ox;
+        const ny = ry + oy;
+        if (inBounds(nx, ny, state.maze.width)) {
+          const idx = tileIdx(nx, ny, state.maze.width);
+          if (state.maze.seen[idx] === 0) state.maze.seen[idx] = SEEN_MAPPED;
+        }
+      }
+    }
+
+    // 魔王から勇者たちへ断続的な暗黒・炎・雷撃の先制砲撃エフェクト！
+    if (state.elapsedSec - assault.lastStrikeAt >= 0.68) {
+      assault.lastStrikeAt = state.elapsedSec;
+      assault.strikeCount += 1;
+      const vfxSeq: AttackVfxKind[] = ['DARK', 'FIRE', 'LIGHTNING'];
+      const vfx = vfxSeq[assault.strikeCount % vfxSeq.length];
+      const struck = living[assault.strikeCount % living.length];
+      const grazeDmg = Math.max(4, Math.round(struck.maxHp * 0.08));
+      struck.hp = Math.max(1, struck.hp - grazeDmg);
+      struck.mental = clamp(struck.mental - 10, 0, 100);
+      struck.lastCombatVisual = {
+        actor: 'ENEMY',
+        amount: grazeDmg,
+        label: '👁️ 魔王襲撃!!',
+        at: state.elapsedSec,
+        vfxKind: vfx,
+      };
+      pushAttackEffect(state, vfx, assault.position, struck.position, grazeDmg, true);
+      if (assault.strikeCount === 1) {
+        addLog(state, targetHero.id, 'SOS', '😱 ま、魔王が玉座を離れて直接襲ってきたあああ！！（時間切れ！）');
+      }
+    }
+
+    const elapsedAssault = state.elapsedSec - assault.startedAt;
+    if (dist <= 1.25 || elapsedAssault >= assault.durationSec) {
+      state.demonLordAssault = null;
+      enterBossBattle(state, targetHero.id, true);
+    }
     return state;
   }
 
@@ -3373,6 +3877,55 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
 
   if (prevAwakening < 5 && state.demonLordAwakening >= 5) {
     triggerFinalFormOverdriveAlert();
+  }
+
+  // 魔王戦力が完全臨界（1000%）に達した場合：時間切れ！魔王がマップへ自ら降臨し勇者を襲撃→戦闘突入！
+  if (
+    state.demonLordPower >= DEMON_LORD_MAX_OVERDRIVE_POWER &&
+    !state.demonLordAssault
+  ) {
+    const living = state.heroes.filter((h) => h.hp > 0);
+    const targetHero =
+      living.find((h) => h.id === state.selectedHeroId) ?? living[0];
+    if (targetHero) {
+      const spawnX = clamp(
+        targetHero.position.x + (targetHero.position.x > state.maze.width / 2 ? -7 : 7),
+        3,
+        state.maze.width - 4
+      );
+      const spawnY = clamp(
+        targetHero.position.y + (targetHero.position.y > state.maze.height / 2 ? -5 : 5),
+        3,
+        state.maze.height - 4
+      );
+      state.demonLordAssault = {
+        active: true,
+        position: { x: spawnX, y: spawnY },
+        targetHeroId: targetHero.id,
+        startedAt: state.elapsedSec,
+        durationSec: 4.2,
+        lastStrikeAt: state.elapsedSec - 0.5,
+        strikeCount: 0,
+      };
+      state.mapOverlayOpen = false;
+      const msg =
+        '👁️ 時間切れ!! 完全臨界(1000%)に達した魔王ヴァルゴスがマップ上へ直接降臨し、勇者たちへ襲撃を開始した！！';
+      state.demonLordEventBanner = {
+        id: makeLogId(),
+        title: '👁️ 魔王【完全臨界】マップ降臨!!（時間切れ）',
+        desc: msg,
+        powerGain: 0,
+        until: state.elapsedSec + 4.5,
+      };
+      setAlert(state, msg, 'SOS', 5.0);
+      addLog(state, 'SYSTEM', 'SOS', msg, false);
+      living.forEach((h) => {
+        h.lastSpeech = '😱 魔王がこっちに襲ってきた！！もう逃げられない！！';
+        h.lastSpeechType = 'SOS';
+        h.lastSpeechAt = state.elapsedSec;
+      });
+      return state;
+    }
   }
 
   if (state.elapsedSec >= state.nextDemonEventAt) {
@@ -3923,7 +4476,20 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
               .map((o) => o.position);
             const heroIdx = state.heroes.findIndex((x) => x.id === hero.id);
             const radialDir = RADIAL_EXPLORE_DIRS[heroIdx % RADIAL_EXPLORE_DIRS.length];
-            hero.path = findNearestUnvisitedPath(state.maze, hero.position, otherLeadersPos, radialDir);
+            const dangerZones = getDangerousEnemyPositions(state, hero);
+            hero.path = findNearestUnvisitedPath(
+              state.maze,
+              hero.position,
+              otherLeadersPos,
+              radialDir,
+              4800,
+              dangerZones,
+              4
+            );
+            // 強敵迂回で道が見つからなければ制限なしでフォールバック探索
+            if (hero.path.length === 0 && dangerZones.length > 0) {
+              hero.path = findNearestUnvisitedPath(state.maze, hero.position, otherLeadersPos, radialDir);
+            }
           }
 
           // 近傍BFSで未知マスが見つからなかった場合でも、マップ全体の最も近い未知エリアへ確実に切り開いて進む！
@@ -4316,7 +4882,6 @@ export function issueMapTapMove(prevState: GameState, rawTarget: GridPos): GameS
     m.moveProgress = 0;
     m.path = findPathKnownMazeBFS(state.maze, m.position, dest!, 4200);
   });
-  state.selectedHeroId = chosen.id;
 
   const squadMsg = movers.length >= 2 ? `（${chosen.squadId}班 ${movers.length}名）` : '';
   addLog(

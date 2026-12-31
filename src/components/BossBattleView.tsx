@@ -6,6 +6,7 @@ import {
   resolveHeroActionPose,
 } from '../game/assets';
 import { DEMON_LORD_FORM_NAMES, EQUIP_META, GameState } from '../game/types';
+import { AttackVfxBurst } from './AttackVfx';
 import { HeroSprite } from './HeroSprite';
 
 interface BossBattleViewProps {
@@ -32,6 +33,18 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
   const bossHpPct = Math.max(0, Math.round((boss.bossHp / boss.bossMaxHp) * 100));
   const survivors = state.heroes.filter((h) => h.hp > 0);
   const discoverer = state.heroes.find((h) => h.id === boss.discoveredByHeroId);
+  const latestEvent = boss.visualEvents[0];
+  const showBossHitVfx =
+    latestEvent &&
+    !latestEvent.isBoss &&
+    !latestEvent.isHeal &&
+    latestEvent.damage > 0 &&
+    state.elapsedSec - latestEvent.at < 0.72;
+  const showBossAttackVfx =
+    latestEvent &&
+    latestEvent.isBoss &&
+    latestEvent.damage > 0 &&
+    state.elapsedSec - latestEvent.at < 0.75;
   const visualForm = Math.min(5, Math.max(1, state.demonLordAwakening + (boss.bossPhase - 1)));
   const visualFormRoman = ['I', 'II', 'III', 'IV', 'V'][visualForm - 1];
   const visualFormName = DEMON_LORD_FORM_NAMES[visualForm - 1];
@@ -97,14 +110,42 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
           <img
             src={getDemonLordSpriteUrl(visualForm)}
             alt={boss.bossName}
-            className="relative w-44 h-44 object-contain mx-auto drop-shadow-[0_0_32px_rgba(192,38,211,0.95)] animate-floatSlow transition-all duration-500"
+            className={`relative w-44 h-44 object-contain mx-auto drop-shadow-[0_0_32px_rgba(192,38,211,0.95)] transition-all duration-300 ${
+              showBossHitVfx ? 'animate-hitFlash scale-95' : 'animate-floatSlow'
+            }`}
           />
+          {showBossHitVfx && latestEvent && (
+            <div
+              key={latestEvent.id}
+              className="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
+            >
+              <AttackVfxBurst
+                kind={latestEvent.vfxKind ?? 'SLASH'}
+                size={134}
+                damage={latestEvent.damage}
+                isCrit={latestEvent.isCrit}
+              />
+            </div>
+          )}
+          {showBossAttackVfx && latestEvent && (
+            <div
+              key={latestEvent.id}
+              className="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
+            >
+              <AttackVfxBurst
+                kind={latestEvent.vfxKind ?? 'DARK'}
+                size={152}
+                damage={latestEvent.damage}
+                isCrit
+              />
+            </div>
+          )}
           <span className="absolute top-1 -right-10 px-1.5 py-0.5 rounded bg-fuchsia-700 border border-fuchsia-300 text-white text-[8.5px] font-black shadow whitespace-nowrap">
             第{visualFormRoman}形態·{visualFormName.split('・')[0]}
           </span>
           {boss.timedOut && (
-            <span className="absolute top-7 -right-8 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black shadow">
-              覚醒強化
+            <span className="absolute top-7 -right-8 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black shadow animate-pulse">
+              時間切れ降臨
             </span>
           )}
         </div>

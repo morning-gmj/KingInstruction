@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <filter id="vol3d_item" x="-22%" y="-22%" width="144%" height="144%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3.2" result="blurBump"/>
+      <feSpecularLighting in="blurBump" surfaceScale="6.5" specularConstant="0.95" specularExponent="22" lighting-color="#fff8e7" result="specRaw">
+        <fePointLight x="-35" y="-55" z="120"/>
+      </feSpecularLighting>
+      <feComposite in="specRaw" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feOffset in="SourceAlpha" dx="2.5" dy="3.5" result="innerOff"/>
+      <feGaussianBlur in="innerOff" stdDeviation="3" result="innerBlur"/>
+      <feComposite in="SourceAlpha" in2="innerBlur" operator="out" result="innerRimMask"/>
+      <feFlood flood-color="#090d1a" flood-opacity="0.48" result="innerShadeColor"/>
+      <feComposite in="innerShadeColor" in2="innerRimMask" operator="in" result="innerShade"/>
+      <feComposite in="SourceGraphic" in2="innerShade" operator="over" result="shaded"/>
+      <feBlend in="shaded" in2="specClip" mode="screen" result="lit3d"/>
+      <feDropShadow dx="0" dy="5" stdDeviation="3.5" flood-color="#020617" flood-opacity="0.72"/>
+    </filter>
+    <radialGradient id="item3d_shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#020617" stop-opacity="0.62"/>
+      <stop offset="60%" stop-color="#020617" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="item3d_aura" cx="44%" cy="38%" r="52%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#facc15" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ig" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c084fc"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient>
+  </defs>
+  <ellipse cx="64" cy="112" rx="40" ry="11" fill="url(#item3d_shadow)"/>
+  <circle cx="64" cy="60" r="52" fill="url(#item3d_aura)"/>
+  <g filter="url(#vol3d_item)" stroke-linecap="round" stroke-linejoin="round"><circle cx="64" cy="58" r="32" fill="url(#ig)" stroke="#facc15" stroke-width="4.5"/><ellipse cx="64" cy="58" rx="46" ry="14" fill="none" stroke="#38bdf8" stroke-width="4.5" transform="rotate(-22 64 58)"/><path d="M46 104 L82 104 L64 88 Z" fill="#facc15" stroke="#0f172a" stroke-width="4"/></g>
+  <ellipse cx="47" cy="36" rx="14" ry="6" transform="rotate(-28 47 36)" fill="#ffffff" opacity="0.22"/>
+</svg>

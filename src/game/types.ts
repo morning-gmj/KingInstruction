@@ -80,6 +80,16 @@ export type EnemySpriteId =
   | 'valkyrie_dark'
   | 'rainbow_carbuncle'
   | 'void_monarch'
+  | 'frost_slime'
+  | 'bone_archer'
+  | 'sand_scorpion'
+  | 'magma_salamander'
+  | 'clockwork_knight'
+  | 'crystal_golem'
+  | 'storm_griffin'
+  | 'necro_dragon'
+  | 'starlight_mimic'
+  | 'star_eater'
   | 'demon_lord';
 
 export type TrapKind = 'SNARE' | 'POISON' | 'TELEPORT' | 'WIND';
@@ -171,7 +181,7 @@ export const RARITY_META: Record<HeroRarity, RarityMeta> = {
   },
 };
 
-/** 全24職プレイアブル実装！ */
+/** 全30職プレイアブル実装！ */
 export type JobId =
   | 'HERO'
   | 'WARRIOR'
@@ -196,7 +206,13 @@ export type JobId =
   | 'NECROMANCER'
   | 'SAMURAI'
   | 'DANCER'
-  | 'ENGINEER';
+  | 'ENGINEER'
+  | 'VALKYRIE'
+  | 'CHRONOMANCER'
+  | 'GUNNER'
+  | 'BEASTMASTER'
+  | 'RUNE_KNIGHT'
+  | 'ASTROLOGER';
 
 export type AnyJobId = JobId;
 
@@ -281,7 +297,7 @@ export type HeroCommand = 'EXPLORE' | 'INSPECT' | 'REST' | 'REGROUP' | 'MOVE_TO_
 
 export type FormationMode = 'SOLO' | 'ONE_FIVE' | 'DUOS' | 'TRIOS' | 'CUSTOM';
 
-/** 消耗品アイテム（全14種・自動使用） */
+/** 消耗品アイテム（全17種・自動使用） */
 export type ItemType =
   | 'POTION'
   | 'BOMB'
@@ -296,9 +312,12 @@ export type ItemType =
   | 'HOLY_WATER'
   | 'SPEED_FEATHER'
   | 'MIRROR_SHIELD'
-  | 'EXP_TOME';
+  | 'EXP_TOME'
+  | 'STAR_BOMB'
+  | 'DRAGON_ELIXIR'
+  | 'CHRONO_SAND';
 
-/** 武装パワーアップ装備アイテム（全26種！レア敵や宝箱で伝説級を入手！） */
+/** 武装パワーアップ装備アイテム（全33種！レア敵や宝箱で伝説級を入手！） */
 export type EquipItemType =
   | 'HOLY_SWORD'
   | 'AEGIS_SHIELD'
@@ -325,7 +344,14 @@ export type EquipItemType =
   | 'CHAOS_GRIMOIRE'
   | 'ANGEL_HALO'
   | 'BERSERK_RING'
-  | 'ROYAL_SCEPTER';
+  | 'ROYAL_SCEPTER'
+  | 'VALKYRIE_LANCE'
+  | 'ARCANE_RIFLE'
+  | 'ASTRO_GLOBE'
+  | 'PHOENIX_CLOAK'
+  | 'RUNE_GREATSHIELD'
+  | 'OVERLORD_BANNER'
+  | 'ABYSS_CRYSTAL_RING';
 
 export type AnyItemType = ItemType | EquipItemType;
 
@@ -450,6 +476,27 @@ export const ITEM_META: Record<ItemType, ItemMeta> = {
     emoji: '📖',
     desc: '入手即発動！大量EXP+145獲得で一気にレベルアップ！',
     spriteKey: 'exp_tome',
+  },
+  STAR_BOMB: {
+    type: 'STAR_BOMB',
+    name: '星屑の魔導爆弾',
+    emoji: '☄️',
+    desc: '戦闘中の強敵へ特大の星炎爆発＆怪しい壁も破壊！',
+    spriteKey: 'star_bomb',
+  },
+  DRAGON_ELIXIR: {
+    type: 'DRAGON_ELIXIR',
+    name: '竜血のエリクサー',
+    emoji: '🩸',
+    desc: 'HP全回復＆30秒間 竜化バースト(攻防+45%/速度UP)！',
+    spriteKey: 'dragon_elixir',
+  },
+  CHRONO_SAND: {
+    type: 'CHRONO_SAND',
+    name: '時空の砂時計',
+    emoji: '⏳',
+    desc: '入手即発動！魔王戦力を少し押し戻し(-14%)＆全員加速！',
+    spriteKey: 'chrono_sand',
   },
 };
 
@@ -818,6 +865,104 @@ export const EQUIP_META: Record<EquipItemType, EquipMeta> = {
     bossMultBonus: 0.34,
     statText: '全ステ大幅UP / 対魔王+34%!!',
   },
+  VALKYRIE_LANCE: {
+    type: 'VALKYRIE_LANCE',
+    name: '戦乙女の聖槍',
+    emoji: '🔱',
+    desc: '天翔ける戦乙女が振るった白銀の聖槍',
+    spriteKey: 'valkyrie_lance',
+    atkBonus: 20,
+    defBonus: 4,
+    hpBonus: 36,
+    mpBonus: 2,
+    speedBonus: 0.14,
+    bossMultBonus: 0.24,
+    statText: '攻撃+20 / HP+36 / 速度+14% / 対魔王+24%!!',
+  },
+  ARCANE_RIFLE: {
+    type: 'ARCANE_RIFLE',
+    name: '雷鳴の魔導銃',
+    emoji: '🔫',
+    desc: '高圧雷撃弾を撃ち出す最新鋭の魔導ライフル',
+    spriteKey: 'arcane_rifle',
+    atkBonus: 23,
+    defBonus: 1,
+    hpBonus: 20,
+    mpBonus: 3,
+    speedBonus: 0.15,
+    bossMultBonus: 0.2,
+    statText: '攻撃+23 / MP+3 / 速度+15% / 対魔王+20%!!',
+  },
+  ASTRO_GLOBE: {
+    type: 'ASTRO_GLOBE',
+    name: '星詠みの天球儀',
+    emoji: '🌌',
+    desc: '星々の導きで魔王の居場所と弱点を照らす神器',
+    spriteKey: 'astro_globe',
+    atkBonus: 14,
+    defBonus: 6,
+    hpBonus: 34,
+    mpBonus: 6,
+    speedBonus: 0.08,
+    bossMultBonus: 0.24,
+    statText: '攻撃+14 / MP+6 / 魔王コンパス延長＆対魔王+24%!!',
+  },
+  PHOENIX_CLOAK: {
+    type: 'PHOENIX_CLOAK',
+    name: '不死鳥の羽根マント',
+    emoji: '🪶',
+    desc: '紅蓮の再生力を宿す伝説の不死鳥マント',
+    spriteKey: 'phoenix_cloak',
+    atkBonus: 5,
+    defBonus: 12,
+    hpBonus: 72,
+    mpBonus: 2,
+    speedBonus: 0.1,
+    bossMultBonus: 0.16,
+    statText: '防御+12 / HP+72 / 復活+1＆毎秒HP再生!!',
+  },
+  RUNE_GREATSHIELD: {
+    type: 'RUNE_GREATSHIELD',
+    name: 'ルーン刻みの大盾',
+    emoji: '🔷',
+    desc: '古代ルーンの結界で魔王の一撃を防ぐ重装大盾',
+    spriteKey: 'rune_greatshield',
+    atkBonus: 4,
+    defBonus: 17,
+    hpBonus: 86,
+    mpBonus: 3,
+    speedBonus: 0,
+    bossMultBonus: 0.18,
+    statText: '防御+17 / 最大HP+86 / 対魔王+18%!!',
+  },
+  OVERLORD_BANNER: {
+    type: 'OVERLORD_BANNER',
+    name: '覇王の戦旗',
+    emoji: '🚩',
+    desc: '掲げるだけで勇者一行の闘志を燃やす王国の軍旗',
+    spriteKey: 'overlord_banner',
+    atkBonus: 18,
+    defBonus: 10,
+    hpBonus: 58,
+    mpBonus: 2,
+    speedBonus: 0.12,
+    bossMultBonus: 0.3,
+    statText: '攻撃+18 / 防御+10 / HP+58 / 対魔王+30%!!',
+  },
+  ABYSS_CRYSTAL_RING: {
+    type: 'ABYSS_CRYSTAL_RING',
+    name: '深淵結晶の指輪',
+    emoji: '💠',
+    desc: '深淵魔力を吸収して己の力へ変える禁忌の指輪',
+    spriteKey: 'abyss_crystal_ring',
+    atkBonus: 21,
+    defBonus: 3,
+    hpBonus: 30,
+    mpBonus: 5,
+    speedBonus: 0.1,
+    bossMultBonus: 0.26,
+    statText: '攻撃+21 / MP+5 / 与ダメ18%吸収 / 対魔王+26%!!',
+  },
 };
 
 export type LogType =
@@ -909,11 +1054,47 @@ export const SEEN_NONE = 0;
 export const SEEN_MAPPED = 1;
 export const SEEN_VISITED = 2;
 
+export type AttackVfxKind =
+  | 'SLASH'
+  | 'FIRE'
+  | 'ICE'
+  | 'LIGHTNING'
+  | 'ARROW'
+  | 'HOLY'
+  | 'DARK'
+  | 'STRIKE'
+  | 'HEAL';
+
+export interface MapAttackEffect {
+  id: string;
+  kind: AttackVfxKind;
+  fromPos: GridPos;
+  toPos: GridPos;
+  damage: number;
+  isCrit?: boolean;
+  createdAt: number;
+  duration: number;
+}
+
+/** 魔王が完全臨界（最強状態）に到達した際、マップ上へ自ら降臨して勇者を襲撃する時間切れ演出 */
+export interface DemonLordAssaultState {
+  active: boolean;
+  position: GridPos;
+  targetHeroId: string;
+  startedAt: number;
+  durationSec: number;
+  lastStrikeAt: number;
+  strikeCount: number;
+}
+
+export const DEMON_LORD_MAX_OVERDRIVE_POWER = 1000;
+
 export interface CombatVisualEvent {
   actor: 'HERO' | 'ENEMY' | 'SKILL' | 'HEAL';
   amount: number;
   label: string;
   at: number;
+  vfxKind?: AttackVfxKind;
 }
 
 export interface HeroStats {
@@ -1074,6 +1255,7 @@ export interface BossBattleVisual {
   damage: number;
   isHeal?: boolean;
   isCrit?: boolean;
+  vfxKind?: AttackVfxKind;
   at: number;
 }
 
@@ -1182,6 +1364,10 @@ export interface GameState {
   demonLordEventBanner: DemonLordEventBanner | null;
   /** 現在のパーティ戦力と魔王を比較した勝算の見立て（勇者セリフと連動！） */
   bossAssessment: DemonLordAssessment;
+  /** マップ上＆戦闘ステージにリアルタイム描画される武器・魔法攻撃エフェクト */
+  attackEffects: MapAttackEffect[];
+  /** 魔王が最強状態（臨界1000%）に達して自らマップへ襲撃・時間切れ決戦へ突入する演出状態 */
+  demonLordAssault: DemonLordAssaultState | null;
   ancientBlessingStacks: number;
   bossBattle: BossBattleState | null;
   result: GameResult | null;
