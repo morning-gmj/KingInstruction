@@ -1015,6 +1015,9 @@ export interface EnemyEntity {
   canMove: boolean;
   inCombat: boolean;
   encountered: boolean;
+  /** 戦闘離脱した勇者を追撃中のターゲットID＆終了時刻 */
+  pursuitHeroId?: string | null;
+  pursuitUntil?: number;
 }
 
 export interface MazeEvent {
@@ -1087,7 +1090,7 @@ export interface DemonLordAssaultState {
   strikeCount: number;
 }
 
-export const DEMON_LORD_MAX_OVERDRIVE_POWER = 1000;
+export const DEMON_LORD_MAX_OVERDRIVE_POWER = 9999;
 
 export interface CombatVisualEvent {
   actor: 'HERO' | 'ENEMY' | 'SKILL' | 'HEAL';
@@ -1183,6 +1186,10 @@ export interface Hero {
   lastSpeechType: LogType;
   lastSpeechAt: number;
   lastCombatVisual: CombatVisualEvent | null;
+  /** 追撃してきた敵に対する「逃げる／戦う」判断の維持期限（秒） */
+  pursuitDecisionUntil?: number;
+  /** 戦闘離脱直後の短い接触猶予期限（秒） */
+  retreatGraceUntil?: number;
   /** 性格により怪しい壁を勝手に調べる際に、すでに判定済みの壁キー */
   checkedWalls: string[];
   stats: HeroStats;

@@ -53,7 +53,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   const demonBarPct = isFinalOverdrive
     ? Math.min(
         100,
-        Math.max(12, Math.round(((demonPower - 260) / (DEMON_LORD_MAX_OVERDRIVE_POWER - 260)) * 100))
+        Math.max(
+          10,
+          Math.round(
+            (Math.log(Math.max(260, demonPower) / 260) /
+              Math.log(DEMON_LORD_MAX_OVERDRIVE_POWER / 260)) *
+              100
+          )
+        )
       )
     : Math.min(100, Math.max(8, Math.round(((demonPower - 100) / 160) * 100)));
 
@@ -172,8 +179,10 @@ export const TopBar: React.FC<TopBarProps> = ({
                     : 'text-amber-300 tabular-nums'
                 }
               >
-                {isFinalOverdrive && !isAssaulting
-                  ? `${demonPower}/${DEMON_LORD_MAX_OVERDRIVE_POWER}%`
+                {demonPower >= DEMON_LORD_MAX_OVERDRIVE_POWER
+                  ? 'MAX!!'
+                  : isFinalOverdrive && !isAssaulting
+                  ? `${demonPower}%`
                   : `${demonPower}%`}
               </span>
             </div>

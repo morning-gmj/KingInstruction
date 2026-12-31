@@ -199,7 +199,7 @@ export const BossBattleView: React.FC<BossBattleViewProps> = ({
                 : 'bg-slate-900/75 border-slate-700/60 text-slate-200'
             }`}
           >
-            <span className="truncate">
+            <span className="whitespace-normal break-words leading-snug flex-1 min-w-0">
               {ev.actorEmoji} {ev.text}
             </span>
             {ev.damage > 0 && (

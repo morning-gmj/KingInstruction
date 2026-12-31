@@ -320,7 +320,7 @@ export const App: React.FC = () => {
     if (!debugUnlocked) return;
     setGameState((prev) => ({
       ...prev,
-      demonLordPower: 992,
+      demonLordPower: 9500,
       demonLordAwakening: 5,
     }));
   };

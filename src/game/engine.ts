@@ -5,6 +5,7 @@ import {
   createSpecialEnemy,
   findAdjacentSuspiciousWalls,
   findNearestUnvisitedPath,
+  findPathBFS,
   findPathKnownMazeBFS,
   generateMaze100,
   getDirectionLabel,
@@ -1116,8 +1117,8 @@ export function createLobbyState(
     demonLordAwakening: getAwakeningFromPower(100, clampedLv),
     nextDemonEventAt:
       mapPattern === 'NORMAL'
-        ? Math.round(78 - ((clampedLv - 1) / 9) * 26)
-        : Math.round(52 - ((clampedLv - 1) / 9) * 16),
+        ? Math.round(66 - ((clampedLv - 1) / 9) * 8)
+        : Math.round(62 - ((clampedLv - 1) / 9) * 8),
     demonLordEventBanner: null,
     bossAssessment: {
       tier: 'RISKY',
@@ -2556,8 +2557,15 @@ function tryAutoUseItems(
       hero.moveProgress = 0;
       hero.path = [];
       hero.aiState = 'RESTING';
-      hero.restUntil = state.elapsedSec + 5.5;
-      addLog(state, hero.id, 'INFO', '💨 煙玉で強敵から離脱！安全圏で少し休憩しよう！');
+      hero.restUntil = state.elapsedSec + 4.5;
+      hero.retreatGraceUntil = state.elapsedSec + 2.4;
+      if (enemy.canMove && !enemy.isMimic) {
+        enemy.inCombat = false;
+        enemy.pursuitHeroId = hero.id;
+        enemy.pursuitUntil = state.elapsedSec + 11;
+        enemy.moveCooldown = 1.6;
+      }
+      addLog(state, hero.id, 'INFO', '💨 煙玉で強敵から離脱！だが敵が煙の向こうから追ってくる気配がする！');
       if (hero.isSos) resolveRescue(state, hero, '煙玉での離脱');
       revealAroundHero(state, hero);
       return true;
@@ -2591,24 +2599,185 @@ function tryAutoUseItems(
   return false;
 }
 
-/** 徘徊する敵キャラクターの移動＆追尾AI */
+/**
+ * 戦闘から離脱した勇者を敵が追いかけてきたときの自律反応AI：
+ * 現在の勝算（HP・戦力・周囲の仲間）と各自の性格（好戦的・慎重派・目立ちたがり等）に応じて、
+ * 「逃げる（別ルート／味方へ合流）」か「反転して迎え撃つ」かを自律的に決める！
+ */
+function handlePursuingEnemyReaction(state: GameState, hero: Hero): boolean {
+  if (hero.hp <= 0 || hero.aiState === 'COMBAT' || hero.trappedUntil > state.elapsedSec) {
+    return false;
+  }
+  if ((hero.pursuitDecisionUntil ?? 0) > state.elapsedSec) {
+    return false;
+  }
+
+  const pursuer = state.enemies.find((e) => {
+    if (e.hp <= 0 || !e.canMove || e.pursuitHeroId !== hero.id) return false;
+    if ((e.pursuitUntil ?? 0) <= state.elapsedSec) return false;
+    const d = manhattanDist(hero.position, e.position);
+    if (d < 2 || d > 7) return false;
+    return hasLineOfSight(state.maze.tiles, state.maze.width, hero.position, e.position);
+  });
+
+  if (!pursuer) return false;
+
+  const alliesNear = getAlliesNearby(state, hero.position, 5, hero.id);
+  const partyAtk = hero.atk + alliesNear.reduce((sum, a) => sum + a.atk * 0.85, 0);
+  const partyHp = hero.hp + alliesNear.reduce((sum, a) => sum + a.hp * 0.75, 0);
+  const heroTurnsToKill = pursuer.hp / Math.max(5, partyAtk - pursuer.def * 0.45);
+  const enemyTurnsToKill = partyHp / Math.max(5, pursuer.atk - hero.def * 0.45);
+  const winRatio = enemyTurnsToKill / Math.max(0.5, heroTurnsToKill);
+
+  // 勝ち目がない場合は基本的に逃げる方が良いが、各自の性格によって反撃を選ぶこともある！
+  const hpRatio = hero.hp / hero.maxHp;
+  let fightProb =
+    winRatio < 0.55 ? 0.08 : winRatio < 0.95 ? 0.34 : 0.68;
+
+  if (hero.trait === 'AGGRESSIVE') fightProb += 0.36;
+  else if (hero.trait === 'SHOW_OFF') {
+    fightProb += 0.24 + (state.selectedHeroId === hero.id ? 0.14 : 0);
+  } else if (hero.trait === 'TEAM_PLAYER') {
+    fightProb += alliesNear.length >= 1 ? 0.22 : -0.14;
+  } else if (hero.trait === 'CAUTIOUS') {
+    fightProb -= 0.34;
+  } else if (hero.trait === 'LOOT_LOVER') {
+    fightProb -= 0.12;
+  } else if (hero.trait === 'DIRECTION_BLIND') {
+    fightProb += 0.08;
+  }
+
+  if (hpRatio <= 0.25) fightProb -= 0.26;
+  else if (hpRatio >= 0.72) fightProb += 0.1;
+  if (hero.mental < 35) fightProb -= 0.22;
+  if (alliesNear.length >= 1) fightProb += 0.18;
+  if (hero.rarity === 'SSR') fightProb += 0.1;
+  if (hero.rarity === 'C') fightProb -= 0.08;
+
+  hero.pursuitDecisionUntil = state.elapsedSec + 3.4;
+
+  // === 反転して迎え撃つ！ ===
+  if (Math.random() < clamp(fightProb, 0.03, 0.92)) {
+    hero.restUntil = 0;
+    hero.retreatGraceUntil = 0;
+    hero.aiState = 'EXPLORING';
+    hero.path = findPathKnownMazeBFS(state.maze, hero.position, pursuer.position, 500);
+    hero.moveTarget = null;
+    hero.moveProgress = 0;
+    const msg =
+      hero.trait === 'AGGRESSIVE'
+        ? `🔥 しつこいぞ【${pursuer.name}】！追ってくるなら返り討ちにしてやる！！`
+        : hero.trait === 'SHOW_OFF'
+        ? `✨ 王様が見てる前で逃げられるか！【${pursuer.name}】、迎え撃ってやるぜ！！`
+        : winRatio < 0.65
+        ? `⚔️ 勝ち目は薄いが……覚悟を決めた！追ってきた【${pursuer.name}】と戦う！！`
+        : `⚔️ 体制を立て直した！追ってきた【${pursuer.name}】を迎え撃つぞ！！`;
+    addLog(state, hero.id, 'COMBAT', msg);
+    return true;
+  }
+
+  // === 全力で逃げる！（味方へ合流 or 追跡者を避けた別ルートへ逃走） ===
+  hero.restUntil = 0;
+  hero.aiState = 'FLEEING';
+  hero.moveTarget = null;
+  hero.moveProgress = 0;
+  const dangerZones = [pursuer.position];
+
+  const nearestHealthyAlly = state.heroes
+    .filter(
+      (o) =>
+        o.id !== hero.id &&
+        o.hp > o.maxHp * 0.4 &&
+        o.trappedUntil <= state.elapsedSec &&
+        manhattanDist(o.position, hero.position) <= 34
+    )
+    .sort((a, b) => manhattanDist(hero.position, a.position) - manhattanDist(hero.position, b.position))[0];
+
+  let fleePath: GridPos[] = [];
+  if (nearestHealthyAlly && (hero.trait === 'TEAM_PLAYER' || winRatio < 0.6 || Math.random() < 0.55)) {
+    fleePath = findPathKnownMazeBFS(
+      state.maze,
+      hero.position,
+      nearestHealthyAlly.position,
+      1800,
+      dangerZones,
+      3
+    ).slice(0, 10);
+  }
+  if (fleePath.length < 2) {
+    const awayDx = Math.sign(hero.position.x - pursuer.position.x);
+    const awayDy = Math.sign(hero.position.y - pursuer.position.y);
+    const otherPos = state.heroes
+      .filter((o) => o.id !== hero.id && o.hp > 0)
+      .map((o) => o.position);
+    fleePath = findNearestUnvisitedPath(
+      state.maze,
+      hero.position,
+      otherPos,
+      { dx: awayDx || 1, dy: awayDy },
+      3600,
+      dangerZones,
+      4
+    ).slice(0, 10);
+  }
+  if (fleePath.length === 0) {
+    const nbs = getWalkableNeighbors(state.maze, hero.position).sort(
+      (a, b) => manhattanDist(b, pursuer.position) - manhattanDist(a, pursuer.position)
+    );
+    if (nbs.length > 0) fleePath = [nbs[0]];
+  }
+
+  hero.path = fleePath;
+
+  if (winRatio < 0.55 && !hero.isSos) {
+    triggerSos(state, hero, `強敵【${pursuer.name}】に追跡されている！`);
+  }
+
+  const fleeMsg =
+    hero.trait === 'CAUTIOUS'
+      ? `💨 まずい、【${pursuer.name}】が追ってきた！勝ち目がない、全力で撒くぞ！！`
+      : nearestHealthyAlly && hero.trait === 'TEAM_PLAYER'
+      ? `🏃 【${pursuer.name}】に追われてる！${nearestHealthyAlly.name}の元まで逃げて合流するぞ！！`
+      : winRatio < 0.55
+      ? `😱 勝ち目がないのに【${pursuer.name}】が追いかけてきた！！全力で逃げろーーっ！！`
+      : `💨 うわっ、【${pursuer.name}】がまだ追ってくる！もう少し距離を取ろう！！`;
+  addLog(state, hero.id, 'MENTAL_LOW', fleeMsg);
+  return true;
+}
+
+/** 徘徊する敵キャラクターの移動＆追尾AI（戦闘離脱した勇者を壁越しに迂回追跡！） */
 function tickEnemiesMovement(state: GameState, dt: number, tempoMult: number): void {
   for (const enemy of state.enemies) {
     if (enemy.hp <= 0 || !enemy.canMove) continue;
 
-    // 戦闘中かチェック（勇者が距離1以内にいれば移動せず戦闘に専念）
-    const nearbyHero = state.heroes.find(
-      (h) =>
-        h.hp > 0 &&
-        h.trappedUntil <= state.elapsedSec &&
-        h.aiState !== 'FLEEING' &&
-        manhattanDist(h.position, enemy.position) <= 1
+    const isPursuing = Boolean(
+      enemy.pursuitHeroId && (enemy.pursuitUntil ?? 0) > state.elapsedSec
     );
+    if (enemy.pursuitHeroId && !isPursuing) {
+      enemy.pursuitHeroId = null;
+      enemy.pursuitUntil = 0;
+    }
+
+    // 戦闘中かチェック（追撃中の敵は逃走中ターゲットにも猶予後に追いつけば再エンゲージ！）
+    const nearbyHero = state.heroes.find((h) => {
+      if (h.hp <= 0 || h.trappedUntil > state.elapsedSec) return false;
+      if (manhattanDist(h.position, enemy.position) > 1) return false;
+      const isPursuitTarget = isPursuing && h.id === enemy.pursuitHeroId;
+      if (h.aiState === 'FLEEING' && !isPursuitTarget) return false;
+      if ((h.retreatGraceUntil ?? 0) > state.elapsedSec) return false;
+      return true;
+    });
     if (nearbyHero) {
       enemy.inCombat = true;
       enemy.moveTarget = null;
       enemy.moveProgress = 0;
-      if (!enemy.encountered) {
+      if (nearbyHero.id === enemy.pursuitHeroId) {
+        enemy.pursuitHeroId = null;
+        enemy.pursuitUntil = 0;
+      }
+      if (!enemy.encountered || nearbyHero.aiState === 'FLEEING' || nearbyHero.aiState === 'RESTING') {
+        nearbyHero.aiState = 'COMBAT';
+        nearbyHero.restUntil = 0;
         engageEnemyWithHero(state, nearbyHero, enemy);
       }
       continue;
@@ -2616,23 +2785,34 @@ function tickEnemiesMovement(state: GameState, dt: number, tempoMult: number): v
     enemy.inCombat = false;
 
     if (enemy.moveTarget) {
-      const moveRate = (enemy.tier >= 3 ? 0.5 : 0.42) * tempoMult;
+      const moveRate = isPursuing
+        ? (enemy.tier >= 3 ? 0.64 : 0.56) * tempoMult
+        : (enemy.tier >= 3 ? 0.5 : 0.42) * tempoMult;
       enemy.moveProgress += moveRate * dt;
       if (enemy.moveProgress >= 1) {
         enemy.position = { ...enemy.moveTarget };
         enemy.moveTarget = null;
         enemy.moveProgress = 0;
-        enemy.moveCooldown = 0.7 + Math.random() * 1.1;
+        enemy.moveCooldown = isPursuing
+          ? 0.35 + Math.random() * 0.45
+          : 0.7 + Math.random() * 1.1;
 
         // 敵が移動して勇者に接触したら遭遇バトル開始！
-        const hitHero = state.heroes.find(
-          (h) =>
-            h.hp > 0 &&
-            h.trappedUntil <= state.elapsedSec &&
-            h.aiState !== 'FLEEING' &&
-            manhattanDist(h.position, enemy.position) <= 1
-        );
+        const hitHero = state.heroes.find((h) => {
+          if (h.hp <= 0 || h.trappedUntil > state.elapsedSec) return false;
+          if (manhattanDist(h.position, enemy.position) > 1) return false;
+          const isPursuitTarget = isPursuing && h.id === enemy.pursuitHeroId;
+          if (h.aiState === 'FLEEING' && !isPursuitTarget) return false;
+          if ((h.retreatGraceUntil ?? 0) > state.elapsedSec) return false;
+          return true;
+        });
         if (hitHero) {
+          if (hitHero.id === enemy.pursuitHeroId) {
+            enemy.pursuitHeroId = null;
+            enemy.pursuitUntil = 0;
+          }
+          hitHero.aiState = 'COMBAT';
+          hitHero.restUntil = 0;
           engageEnemyWithHero(state, hitHero, enemy);
         }
       }
@@ -2641,6 +2821,21 @@ function tickEnemiesMovement(state: GameState, dt: number, tempoMult: number): v
 
     enemy.moveCooldown -= dt * tempoMult;
     if (enemy.moveCooldown > 0) continue;
+
+    // === 戦闘離脱した勇者を壁を回り込んで執拗に追撃！ ===
+    if (isPursuing && enemy.pursuitHeroId) {
+      const target = state.heroes.find((h) => h.id === enemy.pursuitHeroId && h.hp > 0);
+      if (!target || manhattanDist(enemy.position, target.position) > 16) {
+        enemy.pursuitHeroId = null;
+        enemy.pursuitUntil = 0;
+      } else {
+        const chasePath = findPathBFS(state.maze, enemy.position, target.position, 900);
+        if (chasePath.length > 0 && !samePos(chasePath[0], state.demonLordPos)) {
+          enemy.moveTarget = chasePath[0];
+          continue;
+        }
+      }
+    }
 
     const neighbors = getWalkableNeighbors(state.maze, enemy.position).filter(
       (p) => !samePos(p, state.demonLordPos) && manhattanDist(p, state.startPos) >= 4
@@ -2780,13 +2975,24 @@ function tickCombatForEnemy(state: GameState, enemy: EnemyEntity, dt: number, te
           hero.moveProgress = 0;
           hero.path = [];
           hero.aiState = 'RESTING';
-          hero.restUntil = state.elapsedSec + 6.5;
-          hero.actionCooldown = 2.0;
+          hero.restUntil = state.elapsedSec + 4.0;
+          hero.retreatGraceUntil = state.elapsedSec + 2.0;
+          hero.pursuitDecisionUntil = state.elapsedSec + 1.0;
+          hero.actionCooldown = 1.6;
+          // 戦闘離脱された敵が勇者を追いかけてくる！（ミミック以外）
+          if (enemy.canMove && !enemy.isMimic) {
+            enemy.inCombat = false;
+            enemy.pursuitHeroId = hero.id;
+            enemy.pursuitUntil = state.elapsedSec + (enemy.isStrong ? 18 : 13);
+            enemy.moveCooldown = 0.65;
+          }
           addLog(
             state,
             hero.id,
             hero.mental < 38 ? 'MENTAL_LOW' : 'INFO',
-            `🏃 ピンチと判断！${enemy.name}から離脱して休憩・体力回復に入る！`
+            enemy.canMove && !enemy.isMimic
+              ? `🏃 一旦${enemy.name}から離脱！……まずい、あいつこっちを追いかけてくるぞ！`
+              : `🏃 ピンチと判断！${enemy.name}から離脱して休憩・体力回復に入る！`
           );
           if (hero.isSos) {
             hero.isSos = false;
@@ -3840,34 +4046,34 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
   }
 
   // === 時間制限での強制出現は廃止！代わりに時間経過＋定期魔王イベントで魔王がどんどん強大化＆見た目も進化！ ===
-  // 最終形態（第V形態・260%到達後）は指数関数的な暴走成長へ突入し、放置すると討伐ほぼ不能の速度で強くなる！
+  // 開始から約4分で最終形態(260%)へ進化、その後約1分で上限カンスト(MAX 9999%)に達し、約5分目安でマップ直接襲撃へ！
   const isNormal = state.mapPattern === 'NORMAL';
   const lvCurve = Math.pow((Math.max(1, state.dungeonLevel) - 1) / 9, 1.35);
   const prevAwakening = state.demonLordAwakening;
-  const baseGrowthRate = isNormal ? 0.1 + 0.18 * lvCurve : 0.22 + 0.3 * lvCurve;
+  const baseGrowthRate = isNormal ? 0.42 + 0.06 * lvCurve : 0.44 + 0.06 * lvCurve;
   const growthRate =
     prevAwakening >= 5
-      ? (isNormal ? 4.8 : 7.2) +
-        Math.max(0, state.demonLordPower - 260) * (isNormal ? 0.052 : 0.072)
+      ? (isNormal ? 7.8 : 8.5) +
+        Math.max(0, state.demonLordPower - 260) * (isNormal ? 0.068 : 0.074)
       : baseGrowthRate;
   state.demonLordPower = Math.min(
-    9999,
+    DEMON_LORD_MAX_OVERDRIVE_POWER,
     Number((state.demonLordPower + growthRate * dt).toFixed(2))
   );
   state.demonLordAwakening = getAwakeningFromPower(state.demonLordPower, state.dungeonLevel);
 
   const triggerFinalFormOverdriveAlert = () => {
-    const desc = `魔王が最終形態【${DEMON_LORD_FORM_NAMES[4]}】へ到達！魔力が指数関数的に暴走開始――このままでは討伐不能に！！`;
+    const desc = `魔王が最終形態【${DEMON_LORD_FORM_NAMES[4]}】へ到達！魔力が極限上限(9999%)へ向けて暴走加速開始――カンスト前に討伐せよ！！`;
     state.demonLordEventBanner = {
       id: makeLogId(),
-      title: '👁️ 最終形態到達・終焉暴走!!',
+      title: '👁️ 最終形態到達・極限暴走!!',
       desc,
       powerGain: 0,
       until: state.elapsedSec + 7.0,
     };
     setAlert(
       state,
-      `👁️ 最終形態【${DEMON_LORD_FORM_NAMES[4]}】到達！！魔王が超高速で暴走開始！！`,
+      `👁️ 最終形態【${DEMON_LORD_FORM_NAMES[4]}】到達！！MAX(9999%)到達で魔王がマップへ降臨します！！`,
       'SOS',
       7.0
     );
@@ -3879,7 +4085,7 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     triggerFinalFormOverdriveAlert();
   }
 
-  // 魔王戦力が完全臨界（1000%）に達した場合：時間切れ！魔王がマップへ自ら降臨し勇者を襲撃→戦闘突入！
+  // 魔王戦力が完全上限(MAX 9999%・これ以上上昇しない状態)に達した場合：時間切れ！魔王がマップへ自ら降臨し勇者を襲撃→戦闘突入！
   if (
     state.demonLordPower >= DEMON_LORD_MAX_OVERDRIVE_POWER &&
     !state.demonLordAssault
@@ -3909,10 +4115,10 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
       };
       state.mapOverlayOpen = false;
       const msg =
-        '👁️ 時間切れ!! 完全臨界(1000%)に達した魔王ヴァルゴスがマップ上へ直接降臨し、勇者たちへ襲撃を開始した！！';
+        '👁️ 時間切れ!! 魔王の力が極限上限(MAX 9999%)に到達！玉座を離れてマップ上へ降臨し、勇者たちへ直接襲撃を開始した！！';
       state.demonLordEventBanner = {
         id: makeLogId(),
-        title: '👁️ 魔王【完全臨界】マップ降臨!!（時間切れ）',
+        title: '👁️ 魔王【極限MAX】マップ降臨!!（時間切れ）',
         desc: msg,
         powerGain: 0,
         until: state.elapsedSec + 4.5,
@@ -3932,16 +4138,16 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     const isFinalOverdrive = state.demonLordAwakening >= 5;
     const stepSec = isFinalOverdrive
       ? isNormal
-        ? 26
+        ? 24
         : 20
       : isNormal
-      ? Math.round(78 - lvCurve * 28)
-      : Math.round(52 - lvCurve * 16);
-    const gainScale = isNormal ? 0.55 + 0.5 * lvCurve : 0.9 + 0.48 * lvCurve;
+      ? Math.round(66 - lvCurve * 8)
+      : Math.round(62 - lvCurve * 8);
+    const gainScale = isNormal ? 0.72 + 0.14 * lvCurve : 0.76 + 0.14 * lvCurve;
     const calcEventGain = (base: number) => {
       const normalGain = Math.round(base * gainScale);
       return isFinalOverdrive
-        ? Math.round(normalGain * 3.5 + state.demonLordPower * 0.12)
+        ? Math.round(normalGain * 2.5 + state.demonLordPower * 0.12)
         : normalGain;
     };
     const beforeEventAwakening = state.demonLordAwakening;
@@ -4208,6 +4414,11 @@ export function tickGame(prevState: GameState, dtSec: number): GameState {
     }
 
     if (inAnyActiveCombat && hero.aiState !== 'FLEEING') {
+      continue;
+    }
+
+    // === 戦闘離脱後に敵が追いかけてきた場合の自律判断（勝算＆性格で逃げる／迎え撃つを決定！） ===
+    if (!inAnyActiveCombat && secondTick && handlePursuingEnemyReaction(state, hero)) {
       continue;
     }
 

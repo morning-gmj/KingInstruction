@@ -655,7 +655,11 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                         enemy.inCombat ? 'animate-shake' : 'animate-floatSlow'
                       }`}
                     />
-                    {enemy.isRareLoot ? (
+                    {enemy.pursuitHeroId && (enemy.pursuitUntil ?? 0) > state.elapsedSec ? (
+                      <span className="absolute -top-2 -right-2 text-[7px] px-1 rounded bg-red-600 text-white font-black border border-amber-200 animate-bounce shadow">
+                        💢追跡
+                      </span>
+                    ) : enemy.isRareLoot ? (
                       <span className="absolute -top-1.5 -right-2 text-[7px] px-1 rounded bg-amber-400 text-slate-950 font-black border border-yellow-100 animate-bounce">
                         ✨RARE
                       </span>
@@ -720,10 +724,10 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
               }}
               className="absolute flex flex-col items-center"
             >
-              {/* 頭上の吹き出しセリフ（各キャラクターのすぐ上！） */}
+              {/* 頭上の吹き出しセリフ（省略せず複数行で全文表示・キャラ位置をずらさず上方へ自動展開！） */}
               {showSpeech && hero.lastSpeech && (
                 <div
-                  className={`relative mb-1 px-2 py-1 rounded-xl border text-[9.5px] leading-tight shadow-lg backdrop-blur-sm max-w-[168px] ${
+                  className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2.5 py-1 rounded-xl border text-[9.5px] leading-snug shadow-lg backdrop-blur-sm w-max max-w-[196px] ${
                     hero.isSos
                       ? 'bg-red-950/95 border-red-400 text-red-50 font-bold'
                       : hero.aiState === 'ASSISTING'
@@ -735,7 +739,7 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                       : 'bg-slate-950/90 border-cyan-400/70 text-slate-100'
                   }`}
                 >
-                  <p className="line-clamp-2">{hero.lastSpeech}</p>
+                  <p className="whitespace-normal break-words">{hero.lastSpeech}</p>
                   {/* 吹き出しの尻尾 */}
                   <span
                     className={`absolute left-1/2 -bottom-1.5 -translate-x-1/2 w-2.5 h-2.5 rotate-45 border-r border-b ${
