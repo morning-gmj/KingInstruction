@@ -89,3 +89,77 @@
 .vfx-arrow { animation: vfxArrowAnim 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .vfx-heal { animation: vfxHealAnim 0.68s ease-out forwards; }
 .vfx-dmg { animation: vfxDmgPop 0.68s ease-out forwards; }
+
+/* キャラクター歩行・疾走・待機アニメーション（控えめで自然な60fps動作） */
+@keyframes charWalkCycle {
+  0%   { transform: translateY(0px) rotate(-3deg) scaleX(1.02) scaleY(0.98); }
+  25%  { transform: translateY(-2.4px) rotate(0deg) scaleX(0.985) scaleY(1.025); }
+  50%  { transform: translateY(0px) rotate(3deg) scaleX(1.02) scaleY(0.98); }
+  75%  { transform: translateY(-2.4px) rotate(0deg) scaleX(0.985) scaleY(1.025); }
+  100% { transform: translateY(0px) rotate(-3deg) scaleX(1.02) scaleY(0.98); }
+}
+
+@keyframes charRunCycle {
+  0%   { transform: translateY(0px) rotate(-4.5deg) scaleX(1.03) scaleY(0.97); }
+  25%  { transform: translateY(-3.5px) rotate(0deg) scaleX(0.975) scaleY(1.035); }
+  50%  { transform: translateY(0px) rotate(4.5deg) scaleX(1.03) scaleY(0.97); }
+  75%  { transform: translateY(-3.5px) rotate(0deg) scaleX(0.975) scaleY(1.035); }
+  100% { transform: translateY(0px) rotate(-4.5deg) scaleX(1.03) scaleY(0.97); }
+}
+
+@keyframes charIdleBreath {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50%      { transform: translateY(-0.6px) scaleY(1.016); }
+}
+
+@keyframes walkShadowPulse {
+  0%, 50%, 100% { transform: translateX(-50%) scaleX(1.03) scaleY(1.02); opacity: 0.62; }
+  25%, 75%      { transform: translateX(-50%) scaleX(0.88) scaleY(0.88); opacity: 0.44; }
+}
+
+@keyframes walkDustPuff {
+  0%   { transform: translate(0, 0) scale(0.4); opacity: 0.55; }
+  65%  { transform: translate(var(--dust-x, -5px), var(--dust-y, -2.5px)) scale(0.9); opacity: 0.3; }
+  100% { transform: translate(calc(var(--dust-x, -5px) * 1.35), calc(var(--dust-y, -2.5px) * 1.35)) scale(1.15); opacity: 0; }
+}
+
+.char-walk {
+  transform-origin: 50% 92%;
+  animation: charWalkCycle 0.48s ease-in-out infinite;
+  will-change: transform;
+}
+
+.char-run {
+  transform-origin: 50% 92%;
+  animation: charRunCycle 0.34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.char-idle {
+  transform-origin: 50% 92%;
+  animation: charIdleBreath 2.4s ease-in-out infinite;
+}
+
+.walk-shadow {
+  animation: walkShadowPulse 0.46s ease-in-out infinite;
+}
+
+.run-shadow {
+  animation: walkShadowPulse 0.32s ease-in-out infinite;
+}
+
+.walk-dust-a {
+  animation: walkDustPuff 0.46s ease-out infinite;
+}
+
+.walk-dust-b {
+  animation: walkDustPuff 0.46s ease-out 0.23s infinite;
+}
+
+.run-dust-a {
+  animation: walkDustPuff 0.32s ease-out infinite;
+}
+
+.run-dust-b {
+  animation: walkDustPuff 0.32s ease-out 0.16s infinite;
+}

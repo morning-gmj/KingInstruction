@@ -652,7 +652,13 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                           ? 'w-11 h-11'
                           : 'w-9 h-9'
                       } object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.95)] ${
-                        enemy.inCombat ? 'animate-shake' : 'animate-floatSlow'
+                        enemy.inCombat
+                          ? 'animate-shake'
+                          : enemy.moveTarget
+                          ? enemy.pursuitHeroId && (enemy.pursuitUntil ?? 0) > state.elapsedSec
+                            ? 'char-run'
+                            : 'char-walk'
+                          : 'animate-floatSlow'
                       }`}
                     />
                     {enemy.pursuitHeroId && (enemy.pursuitUntil ?? 0) > state.elapsedSec ? (
@@ -691,6 +697,20 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
         {visibleHeroes.map(({ hero, sx, sy }) => {
           const isSelected = hero.id === state.selectedHeroId;
           const inCombat = hero.hp > 0 && hero.aiState === 'COMBAT';
+          const isWalking =
+            hero.hp > 0 &&
+            !inCombat &&
+            hero.aiState !== 'RESTING' &&
+            hero.aiState !== 'INSPECTING' &&
+            hero.aiState !== 'TRAPPED' &&
+            (hero.moveTarget !== null || hero.path.length > 0);
+          const isRunning =
+            isWalking &&
+            (hero.aiState === 'FLEEING' ||
+              hero.aiState === 'ASSISTING' ||
+              hero.isRallied ||
+              hero.encourageUntil > state.elapsedSec ||
+              hero.powerDrinkUntil > state.elapsedSec);
           const pose = resolveHeroActionPose(hero, inCombat, state.elapsedSec);
           const tag = getMiniStateTag(hero, inCombat);
           const hpPct = Math.max(0, Math.round((hero.hp / hero.maxHp) * 100));
@@ -777,6 +797,8 @@ export const MazeViewport: React.FC<MazeViewportProps> = ({
                   facing={hero.facing}
                   alt={hero.name}
                   dead={hero.hp <= 0}
+                  walking={isWalking}
+                  running={isRunning}
                   className={`relative drop-shadow-[0_4px_6px_rgba(0,0,0,0.95)] transition-transform ${
                     isSelected ? 'w-12 h-12 scale-105' : 'w-10 h-10'
                   }`}
